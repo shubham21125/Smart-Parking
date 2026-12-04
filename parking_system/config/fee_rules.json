@@ -1,0 +1,8 @@
+{
+  "grace_minutes": 15,
+  "first_hour_fee": 20,
+  "additional_hour_fee": 15,
+  "daily_cap": 200,
+  "overstay_surcharge_per_hour": 10,
+  "bike_multiplier": 0.5
+}

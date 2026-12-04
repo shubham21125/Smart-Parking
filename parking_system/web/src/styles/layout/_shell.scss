@@ -1,0 +1,105 @@
+@use "../abstracts/functions" as f;
+@use "../abstracts/mixins" as m;
+
+.sp-ambient-bg {
+  position: fixed;
+  inset: -12% -8% -8% -8%;
+  z-index: f.z(ambient);
+  pointer-events: none;
+  background: var(--ambient-mesh);
+  opacity: 0.7;
+  will-change: transform, opacity;
+}
+
+.sp-shell {
+  position: relative;
+  z-index: f.z(base);
+  min-height: 100dvh;
+  display: flex;
+}
+
+.sp-shell__workspace {
+  flex: 1;
+  min-width: 0;
+  margin-left: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  transition: margin-left 220ms ease;
+
+  .sp-shell--collapsed & {
+    margin-left: var(--sidebar-collapsed-width);
+  }
+
+  @include m.mobile {
+    margin-left: 0;
+    padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px) + var(--sp-4));
+
+    .sp-shell--collapsed & {
+      margin-left: 0;
+    }
+  }
+}
+
+.sp-shell__main {
+  flex: 1;
+  width: 100%;
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: var(--sp-6) var(--sp-6) var(--sp-8);
+
+  @include m.mobile {
+    padding: var(--sp-4) var(--sp-3) var(--sp-6);
+  }
+}
+
+.sp-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  padding: 18px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  margin-bottom: var(--sp-6);
+
+  &__left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  &__icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--brand-soft);
+    border: 1px solid var(--brand-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--brand);
+    flex-shrink: 0;
+  }
+
+  &__title {
+    font-size: clamp(1.25rem, 2vw, 1.55rem);
+  }
+
+  &__sub {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    flex-wrap: wrap;
+  }
+}

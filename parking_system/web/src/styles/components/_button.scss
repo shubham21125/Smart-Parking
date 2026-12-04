@@ -1,0 +1,87 @@
+@use "../abstracts/mixins" as m;
+
+.sp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.92rem;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms ease, box-shadow 180ms ease, border-color 160ms ease, background-color 160ms ease;
+
+  &:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--brand);
+    box-shadow: var(--shadow-card);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  &:focus-visible {
+    @include m.focus-ring;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    background: var(--brand);
+    color: var(--text-on-brand);
+    border: none;
+    box-shadow: var(--shadow-btn-primary);
+
+    &:hover:not(:disabled) {
+      background: var(--brand-hover);
+      box-shadow: var(--shadow-btn-primary-hover);
+      transform: translateY(-1px);
+    }
+  }
+
+  &--danger {
+    background: var(--occupied-soft);
+    color: var(--occupied-text);
+    border-color: var(--occupied-border);
+
+    &:hover:not(:disabled) {
+      background: var(--occupied-soft);
+      border-color: var(--occupied);
+      box-shadow: var(--shadow-card);
+    }
+  }
+
+  &--ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+
+    &:hover:not(:disabled) {
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: var(--text);
+      box-shadow: none;
+    }
+  }
+
+  &--sm {
+    min-height: 36px;
+    padding: var(--sp-1) var(--sp-3);
+    font-size: 0.82rem;
+  }
+
+  &--block {
+    width: 100%;
+  }
+}

@@ -1,0 +1,19 @@
+.env
+*.db
+*.db-wal
+*.db-shm
+data/qr_codes/*
+!data/qr_codes/.gitkeep
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Web frontend build & dev tooling
+web/node_modules/
+web/dist/
+web/.vite/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+web/e2e/.auth/
+

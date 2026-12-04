@@ -1,0 +1,10 @@
+@use "sass:map";
+@use "tokens" as t;
+
+@function sp($step) {
+  @return map.get(t.$spacing-scale, $step);
+}
+
+@function z($layer) {
+  @return map.get(t.$z-layers, $layer);
+}

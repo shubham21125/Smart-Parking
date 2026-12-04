@@ -1,0 +1,148 @@
+@use "../abstracts/mixins" as m;
+
+.sp-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 92px;
+  padding: var(--sp-3) var(--sp-2);
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  overflow: hidden;
+  transition: border-color 200ms ease, background-color 200ms ease, box-shadow 200ms ease;
+
+  &--interactive {
+    cursor: pointer;
+
+    &:focus-visible {
+      @include m.focus-ring;
+    }
+  }
+
+  &--disabled,
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.78;
+
+    &:hover {
+      transform: none;
+      box-shadow: var(--shadow-card);
+      z-index: auto;
+    }
+  }
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lift);
+    z-index: 2;
+  }
+
+  &--vacant {
+    border-color: var(--vacant-border);
+    background: var(--vacant-soft);
+  }
+
+  &--occupied {
+    border-color: var(--occupied-border);
+    background: var(--occupied-soft);
+  }
+
+  &--reserved {
+    border-color: var(--reserved-border);
+    background: var(--reserved-soft);
+  }
+
+  &--maintenance {
+    border-color: var(--maintenance-border);
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--maintenance-soft),
+      var(--maintenance-soft) 8px,
+      var(--surface) 8px,
+      var(--surface) 16px
+    );
+  }
+
+  &--selected {
+    border-color: var(--brand);
+    border-width: 2px;
+    box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-lift);
+  }
+
+  &__glow {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    border-radius: inherit;
+
+    .sp-slot--vacant & {
+      background: var(--vacant-ring-tint);
+    }
+
+    .sp-slot--reserved & {
+      background: var(--reserved-ring-tint);
+    }
+  }
+
+  &__ring {
+    position: absolute;
+    inset: 3px;
+    border-radius: inherit;
+    border: 2px solid var(--brand);
+    opacity: 0;
+    pointer-events: none;
+
+    .sp-slot--vacant & { border-color: var(--vacant); }
+    .sp-slot--occupied & { border-color: var(--occupied); }
+    .sp-slot--reserved & { border-color: var(--reserved); }
+    .sp-slot--maintenance & { border-color: var(--maintenance); }
+  }
+
+  &__glyph-slot {
+    min-height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__icon {
+    display: inline-flex;
+
+    .sp-slot--vacant & { color: var(--vacant-text); }
+    .sp-slot--occupied & { color: var(--occupied-text); }
+    .sp-slot--reserved & { color: var(--reserved-text); }
+    .sp-slot--maintenance & { color: var(--maintenance-text); }
+  }
+
+  &__label {
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  &__status {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+
+    .sp-slot--vacant & { color: var(--vacant-text); }
+    .sp-slot--occupied & { color: var(--occupied-text); }
+    .sp-slot--reserved & { color: var(--reserved-text); }
+    .sp-slot--maintenance & { color: var(--maintenance-text); }
+  }
+
+  &__sub {
+    font-size: 0.7rem;
+    color: var(--muted);
+    min-height: 15px;
+  }
+}

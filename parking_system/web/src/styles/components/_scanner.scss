@@ -1,0 +1,214 @@
+@use "../abstracts/mixins" as m;
+
+.sp-scanner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+
+  &__viewport {
+    position: relative;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--ink-border);
+    background: var(--ink);
+    color: var(--ink-text);
+    box-shadow: var(--ink-hero-glow);
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    min-height: 240px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  &__hud {
+    position: absolute;
+    top: var(--sp-3);
+    left: var(--sp-3);
+    right: var(--sp-3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-chip);
+    background: var(--ink-backdrop);
+    border: 1px solid var(--ink-border);
+    color: var(--ink-text);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+
+  &__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ink-muted);
+
+    &--live {
+      background: var(--brand-bright);
+    }
+
+    &--locked {
+      background: var(--reserved);
+    }
+
+    &--error {
+      background: var(--occupied);
+    }
+  }
+
+  &__scanline {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    top: 18px;
+    height: 3px;
+    border-radius: var(--radius-chip);
+    background: var(--scanline-grad);
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+  }
+
+  &__bracket {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    border-color: var(--brand-bright);
+    border-style: solid;
+    pointer-events: none;
+    z-index: 2;
+
+    &--tl { top: 14px; left: 14px; border-width: 2.5px 0 0 2.5px; border-radius: 6px 0 0 0; }
+    &--tr { top: 14px; right: 14px; border-width: 2.5px 2.5px 0 0; border-radius: 0 6px 0 0; }
+    &--bl { bottom: 14px; left: 14px; border-width: 0 0 2.5px 2.5px; border-radius: 0 0 0 6px; }
+    &--br { bottom: 14px; right: 14px; border-width: 0 2.5px 2.5px 0; border-radius: 0 0 6px 0; }
+  }
+
+  &__overlay {
+    position: relative;
+    z-index: 4;
+    padding: var(--sp-6);
+    margin: var(--sp-4);
+    max-width: 380px;
+    border-radius: var(--radius-card);
+    background: var(--ink-backdrop);
+    border: 1px solid var(--ink-border);
+    color: var(--ink-text);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-2);
+
+    &--locked {
+      position: absolute;
+      bottom: var(--sp-3);
+      left: var(--sp-3);
+      right: var(--sp-3);
+      max-width: none;
+      margin: 0;
+      padding: var(--sp-2) var(--sp-3);
+      flex-direction: row;
+      justify-content: space-between;
+      text-align: left;
+    }
+  }
+
+  &__overlay-title {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--ink-text);
+  }
+
+  &__overlay-desc {
+    font-size: 0.82rem;
+    color: var(--ink-muted);
+    line-height: 1.45;
+  }
+
+  &__overlay-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--sp-2);
+    margin-top: var(--sp-1);
+  }
+
+  &__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  &__dropzone {
+    @include m.card-surface(false);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-2);
+    min-height: 180px;
+    border-style: dashed;
+    border-width: 2px;
+    border-color: var(--brand-border);
+    padding: var(--sp-6);
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+
+    &:hover,
+    &--dragover {
+      background: var(--brand-soft);
+      border-color: var(--brand);
+    }
+
+    &:focus-visible {
+      @include m.focus-ring;
+    }
+  }
+
+  &__drop-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-ctrl);
+    background: var(--brand-soft);
+    color: var(--brand);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__upload-meta {
+    margin-top: var(--sp-2);
+    min-height: 22px;
+    font-size: 0.84rem;
+    color: var(--muted);
+  }
+
+  &__hint {
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+}

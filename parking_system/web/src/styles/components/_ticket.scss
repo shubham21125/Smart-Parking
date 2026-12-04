@@ -1,0 +1,159 @@
+@use "../abstracts/mixins" as m;
+
+.sp-ticket {
+  position: relative;
+  overflow: hidden;
+  padding: var(--sp-6);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 180ms ease;
+
+  &--holo {
+    will-change: transform;
+
+    &::after {
+      box-shadow: none;
+    }
+  }
+
+  &__holo-sheen {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      320px circle at var(--holo-x, 50%) var(--holo-y, 50%),
+      var(--hover-tint),
+      transparent 70%
+    );
+    transition: opacity 200ms ease;
+
+    .sp-ticket--holo:hover & {
+      opacity: 1;
+    }
+  }
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--bg-0);
+    border: 1px solid var(--border);
+    transform: translateY(-50%);
+  }
+
+  &::before { left: -10px; }
+  &::after { right: -10px; }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    flex-wrap: wrap;
+  }
+
+  &__info {
+    flex: 1;
+    min-width: 220px;
+  }
+
+  &__id {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--brand);
+  }
+
+  &__meta {
+    margin-top: var(--sp-2);
+    font-size: 0.95rem;
+  }
+
+  &__window {
+    margin-top: var(--sp-1);
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  &__qr-stage {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    border-radius: 12px;
+    background: var(--qr-paper);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+    flex-shrink: 0;
+    max-width: 100%;
+
+    img,
+    .sp-ticket__qr-img {
+      display: block;
+      width: clamp(240px, 24vw, 272px);
+      height: auto;
+      aspect-ratio: 1 / 1;
+      image-rendering: crisp-edges;
+      image-rendering: pixelated;
+    }
+
+    @include m.mobile {
+      width: 100%;
+
+      img,
+      .sp-ticket__qr-img {
+        width: 100%;
+        max-width: 280px;
+      }
+    }
+
+    &--modal {
+      width: auto;
+      padding: 18px;
+      max-width: 100%;
+
+      img,
+      .sp-ticket__qr-img {
+        width: min(420px, calc(100vw - 104px));
+        max-width: 420px;
+      }
+    }
+  }
+
+  &__qr-btn {
+    appearance: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+
+    &:hover {
+      border-color: var(--brand);
+      box-shadow: var(--shadow-lift);
+    }
+
+    &:focus-visible {
+      @include m.focus-ring;
+    }
+  }
+
+  &__laser {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    top: 8px;
+    height: 2px;
+    background: var(--brand);
+    box-shadow: 0 0 8px var(--brand-bright);
+    pointer-events: none;
+  }
+}

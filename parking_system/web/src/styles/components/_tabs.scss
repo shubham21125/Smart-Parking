@@ -1,0 +1,48 @@
+@use "../abstracts/mixins" as m;
+
+.sp-tabs {
+  &__list {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: var(--sp-4);
+  }
+
+  &__tab {
+    position: relative;
+    min-height: 44px;
+    padding: var(--sp-2) var(--sp-4);
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 160ms ease;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    &--active {
+      color: var(--brand);
+      font-weight: 600;
+
+      &::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 3px;
+        border-radius: 3px 3px 0 0;
+        background: var(--brand);
+      }
+    }
+
+    &:focus-visible {
+      @include m.focus-ring;
+    }
+  }
+}

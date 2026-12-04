@@ -1,0 +1,96 @@
+@use "../abstracts/mixins" as m;
+
+.sp-gate-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+
+  @include m.tablet-down {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sp-gate-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.sp-gate-logs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.sp-gate-logs-meta {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.sp-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 520px;
+  overflow-y: auto;
+  padding-right: 2px;
+
+  &__item {
+    padding: var(--sp-3) var(--sp-4);
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--border);
+    border-left-width: 4px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    &--granted {
+      border-left-color: var(--vacant);
+    }
+
+    &--denied {
+      border-left-color: var(--occupied);
+    }
+  }
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+  }
+
+  &__chips {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    flex-wrap: wrap;
+  }
+
+  &__booking {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  &__time {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  &__reason {
+    font-size: 0.86rem;
+    color: var(--text);
+    line-height: 1.4;
+    word-break: break-word;
+  }
+}

@@ -1,0 +1,42 @@
+@use "../abstracts/mixins" as m;
+
+.sp-grid {
+  display: grid;
+  gap: var(--sp-4);
+
+  &--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  &--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  &--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  &--6 {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  @include m.tablet-down {
+    &--4,
+    &--6 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    &--3 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @include m.mobile {
+    &--2,
+    &--3,
+    &--4,
+    &--6 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

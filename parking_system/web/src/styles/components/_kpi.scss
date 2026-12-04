@@ -1,0 +1,106 @@
+@use "../abstracts/mixins" as m;
+
+.sp-kpi {
+  @include m.card-surface(false);
+  position: relative;
+  overflow: hidden;
+  padding: var(--sp-4);
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 3px;
+    background: var(--kpi-bar, var(--brand));
+  }
+
+  &:hover {
+    transform: translateY(-2px);
+    border-color: var(--kpi-bar, var(--brand));
+    box-shadow: var(--shadow-lift);
+  }
+
+  &--brand {
+    --kpi-bar: var(--brand);
+    --kpi-pill-bg: var(--brand-soft);
+    --kpi-pill-fg: var(--brand-hover);
+    --kpi-pill-border: var(--brand-border);
+  }
+
+  &--indigo {
+    --kpi-bar: var(--text);
+    --kpi-pill-bg: var(--surface-2);
+    --kpi-pill-fg: var(--text);
+    --kpi-pill-border: var(--border);
+  }
+
+  &--vacant {
+    --kpi-bar: var(--vacant);
+    --kpi-pill-bg: var(--vacant-soft);
+    --kpi-pill-fg: var(--vacant-text);
+    --kpi-pill-border: var(--vacant-border);
+  }
+
+  &--occupied {
+    --kpi-bar: var(--occupied);
+    --kpi-pill-bg: var(--occupied-soft);
+    --kpi-pill-fg: var(--occupied-text);
+    --kpi-pill-border: var(--occupied-border);
+  }
+
+  &--reserved {
+    --kpi-bar: var(--reserved);
+    --kpi-pill-bg: var(--reserved-soft);
+    --kpi-pill-fg: var(--reserved-text);
+    --kpi-pill-border: var(--reserved-border);
+  }
+
+  &--maintenance {
+    --kpi-bar: var(--maintenance);
+    --kpi-pill-bg: var(--maintenance-soft);
+    --kpi-pill-fg: var(--maintenance-text);
+    --kpi-pill-border: var(--maintenance-border);
+  }
+
+  &--info {
+    --kpi-bar: var(--info);
+    --kpi-pill-bg: var(--info-soft);
+    --kpi-pill-fg: var(--info);
+    --kpi-pill-border: var(--info-border);
+  }
+
+  &__label {
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  &__value {
+    margin-top: var(--sp-2);
+    font-family: var(--font-mono);
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--text);
+  }
+
+  &__delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: var(--sp-2);
+    padding: 2px 10px;
+    border-radius: var(--radius-chip);
+    background: var(--kpi-pill-bg, var(--info-soft));
+    border: 1px solid var(--kpi-pill-border, var(--info-border));
+    color: var(--kpi-pill-fg, var(--info));
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+  }
+}

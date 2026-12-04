@@ -1,0 +1,42 @@
+@use "../abstracts/mixins" as m;
+
+.sp-card {
+  @include m.card-surface(false);
+  padding: var(--sp-4);
+
+  &--raised {
+    @include m.card-surface(true);
+  }
+
+  &__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    margin-bottom: var(--sp-3);
+  }
+
+  &__title-wrap {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  &__icon {
+    color: var(--brand);
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  &__title {
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
+  &__subtitle {
+    margin-top: var(--sp-1);
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+}

@@ -1,0 +1,165 @@
+@use "../abstracts/mixins" as m;
+
+.sp-book-layout {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: var(--sp-6);
+
+  @include m.tablet-down {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sp-book-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+
+  h2 {
+    font-size: 1.15rem;
+    font-weight: 700;
+
+    &:focus {
+      outline: none;
+    }
+
+    &:focus-visible {
+      @include m.focus-ring;
+    }
+  }
+}
+
+.sp-book-slots-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.sp-book-schedule-box {
+  padding: var(--sp-4);
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+  }
+
+  &__windows {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+}
+
+.sp-book-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+
+  @include m.mobile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sp-book-full {
+  grid-column: 1 / -1;
+}
+
+.sp-summary-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+
+  @include m.mobile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sp-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+
+  &__label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+
+  &__value {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text);
+    word-break: break-word;
+  }
+}
+
+.sp-book-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-top: var(--sp-4);
+}
+
+.sp-success-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--vacant-border);
+  background: var(--vacant-soft);
+  color: var(--vacant-text);
+  margin-bottom: var(--sp-4);
+
+  &__check {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    color: var(--vacant);
+  }
+
+  &__title {
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
+  &__sub {
+    font-size: 0.85rem;
+    margin-top: 2px;
+    color: var(--text);
+  }
+}
+
+.sp-qr-modal-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  text-align: center;
+}
+
+.sp-bookings-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}

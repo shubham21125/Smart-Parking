@@ -1,0 +1,44 @@
+@use "tokens" as t;
+
+@mixin focus-ring {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
+@mixin card-surface($elevated: false) {
+  @if $elevated {
+    background: var(--surface);
+    box-shadow: var(--shadow-lift);
+  } @else {
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+@mixin respond-max($width) {
+  @media (max-width: $width) {
+    @content;
+  }
+}
+
+@mixin mobile {
+  @media (max-width: t.$bp-mobile) {
+    @content;
+  }
+}
+
+@mixin tablet-down {
+  @media (max-width: t.$bp-tablet) {
+    @content;
+  }
+}
+
+@mixin reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    @content;
+  }
+}

@@ -1,0 +1,452 @@
+@use "../abstracts/mixins" as m;
+
+.sp-map {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--surface-2);
+
+  &__stage {
+    position: relative;
+    width: 100%;
+    height: var(--map-height, 320px);
+    min-height: 256px;
+  }
+
+  &__leaflet,
+  &__radar {
+    position: relative;
+    width: 100%;
+    height: 100%;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  &__hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 0.78rem;
+
+    .sp-btn {
+      @include m.mobile {
+        min-height: 44px;
+      }
+    }
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  &__coords {
+    color: var(--muted);
+    font-size: 0.76rem;
+  }
+
+  &__pin-wrap,
+  &__user-wrap,
+  &__spot-wrap {
+    background: transparent;
+    border: none;
+  }
+
+  &__pin {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__pin-core {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--brand);
+    border: 3px solid var(--surface);
+    box-shadow: var(--shadow-lift);
+    z-index: 2;
+  }
+
+  &__pin-ring {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid var(--brand-border);
+    background: var(--brand-soft);
+    opacity: 0.45;
+  }
+
+  &__user-dot {
+    position: relative;
+    width: 16px;
+    height: 16px;
+    margin: 6px;
+    border-radius: 50%;
+    background: var(--ink);
+    border: 3px solid var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  &__user-pulse {
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+    border: 2px solid var(--brand);
+    pointer-events: none;
+  }
+
+  &__accuracy-circle {
+    color: var(--brand);
+    stroke: var(--brand);
+    fill: var(--brand);
+    fill-opacity: 0.12;
+  }
+
+  &__radius-circle {
+    color: var(--muted);
+    stroke: var(--muted);
+    opacity: 0.65;
+  }
+
+  &__spot-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 58px;
+    min-height: 28px;
+    padding: 3px 8px;
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--vacant-border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    transition: transform 140ms ease, background-color 140ms ease;
+
+    @include m.mobile {
+      min-height: 44px;
+      padding: 6px 10px;
+    }
+
+    &:hover,
+    &--active {
+      background: var(--brand);
+      color: var(--text-on-brand);
+      border-color: var(--brand);
+      transform: translateY(-2px);
+    }
+
+    &--occupied,
+    &--unavailable {
+      border-color: var(--occupied-border);
+      color: var(--occupied-text);
+      background: var(--occupied-soft);
+    }
+  }
+
+  .leaflet-container {
+    width: 100%;
+    height: 100%;
+    background: var(--surface-2);
+    font-family: inherit;
+    color: var(--text);
+  }
+
+  .leaflet-bar {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-ctrl);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+
+    a,
+    a:hover,
+    a:focus-visible {
+      background-color: var(--surface);
+      color: var(--text);
+      border-bottom-color: var(--border);
+      min-width: 36px;
+      min-height: 36px;
+      line-height: 36px;
+
+      @include m.mobile {
+        min-width: 44px;
+        min-height: 44px;
+        line-height: 44px;
+      }
+    }
+
+    a:hover {
+      background-color: var(--surface-2);
+      color: var(--brand);
+    }
+  }
+
+  .leaflet-popup-content-wrapper {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-lift);
+  }
+
+  .leaflet-popup-tip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+
+  .leaflet-popup-close-button {
+    color: var(--muted);
+    min-width: 28px;
+    min-height: 28px;
+
+    @include m.mobile {
+      min-width: 44px;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+
+  .leaflet-tooltip.sp-map__tooltip {
+    background: var(--ink);
+    color: var(--ink-text);
+    border: 1px solid var(--ink-border);
+    border-radius: var(--radius-ctrl);
+    box-shadow: var(--shadow-card);
+    padding: 6px 10px;
+  }
+
+  .leaflet-tooltip-top.sp-map__tooltip::before {
+    border-top-color: var(--ink);
+  }
+
+  &__tip-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.78rem;
+  }
+
+  &__pop-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 170px;
+  }
+
+  &__pop-title {
+    font-weight: 700;
+    color: var(--text);
+    font-size: 0.92rem;
+    word-break: break-word;
+  }
+
+  &__pop-loc {
+    font-size: 0.8rem;
+    color: var(--muted);
+    word-break: break-word;
+  }
+
+  &__pop-meta {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--text);
+  }
+
+  &__pop-link {
+    margin-top: 6px;
+    min-height: 44px;
+    color: var(--text-on-brand);
+  }
+
+  .leaflet-control-attribution {
+    background: var(--surface);
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+    font-size: 0.7rem;
+
+    a {
+      color: var(--text);
+      text-decoration: underline;
+    }
+  }
+}
+
+.sp-radar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--ink);
+  color: var(--ink-text);
+  padding: var(--sp-2);
+  gap: var(--sp-2);
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+  }
+
+  &__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    color: var(--ink-text);
+  }
+
+  &__canvas-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 170px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  &__frame {
+    position: relative;
+    height: 100%;
+    max-height: 228px;
+    max-width: 100%;
+    aspect-ratio: 320 / 256;
+
+    &[data-radar-interactive="true"] {
+      cursor: crosshair;
+    }
+  }
+
+  &__svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  &__ring {
+    fill: none;
+    stroke: var(--ink-border);
+    stroke-width: 1.25;
+    stroke-dasharray: 4 3;
+
+    &--outer {
+      stroke: var(--ink-muted);
+      stroke-dasharray: none;
+      opacity: 0.55;
+    }
+  }
+
+  &__axis {
+    stroke: var(--ink-border);
+    stroke-width: 1;
+  }
+
+  &__compass {
+    fill: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  &__dist {
+    fill: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+  }
+
+  &__user {
+    fill: var(--ink-text);
+    stroke: var(--ink);
+    stroke-width: 2;
+  }
+
+  &__pin-halo {
+    fill: var(--brand-bright);
+    opacity: 0.25;
+  }
+
+  &__pin-dot {
+    fill: var(--brand-bright);
+    stroke: var(--ink-text);
+    stroke-width: 2;
+  }
+
+  &__spot-dot {
+    fill: var(--brand-bright);
+    opacity: 0.75;
+  }
+
+  &__leader {
+    stroke: var(--ink-muted);
+    stroke-width: 1;
+    stroke-dasharray: 2 2;
+    opacity: 0.7;
+  }
+
+  &__overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  &__marker {
+    position: absolute;
+    z-index: 2;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 8px;
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--brand-bright);
+    background: var(--ink-surface);
+    color: var(--ink-text);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &--active,
+    &:hover,
+    &:focus-visible {
+      z-index: 30;
+      background: var(--brand);
+      color: var(--text-on-brand);
+      border-color: var(--brand-bright);
+    }
+  }
+
+  &__hint {
+    margin: 0;
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    text-align: center;
+  }
+}

@@ -1,0 +1,213 @@
+// ============================================================================
+// Green Ledger Design Tokens — Single source of truth for colors & scales.
+// No color literals (#hex, rgb/rgba, hsl/hsla) may appear outside this file.
+// ============================================================================
+
+// Light canvas & surfaces
+$bg-0: #F5F7F6;
+$surface: #FFFFFF;
+$surface-2: #EEF2F0;
+$border: #DDE4E0;
+$text: #0B0F0D;
+$muted: #56655D;
+
+// Black ink surfaces (sidebar, hero, camera panel, scanner viewport)
+$ink: #0A0D0C;
+$ink-text: #E9F0EC;
+$ink-muted: #8FA39A;
+$ink-border: #1D2623;
+
+// Brand
+$brand: #15803D;
+$brand-hover: #166534;
+$brand-bright: #22C55E;
+$brand-soft: #DCFCE7;
+$brand-grad: linear-gradient(135deg, #166534, #22C55E);
+$text-on-brand: #FFFFFF;
+
+// Semantic statuses
+$vacant: #16A34A;
+$vacant-soft: #DCFCE7;
+$vacant-text: #166534;
+
+$occupied: #DC2626;
+$occupied-soft: #FEE2E2;
+$occupied-text: #991B1B;
+
+$reserved: #D97706;
+$reserved-soft: #FEF3C7;
+$reserved-text: #92400E;
+
+$maintenance: #6B7280;
+$maintenance-soft: #E5E7EB;
+$maintenance-text: #374151;
+
+$info: #0B0F0D;
+$info-soft: #EEF2F0;
+
+// Chart colorway & vehicle series
+$chart-1: #15803D;
+$chart-2: #0B0F0D;
+$chart-3: #22C55E;
+$chart-4: #6B7280;
+$chart-5: #86EFAC;
+$chart-6: #374151;
+
+// Typography
+$font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+$font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+// Radii
+$radius-card: 14px;
+$radius-ctrl: 10px;
+$radius-chip: 999px;
+
+// Spacing scale (4 / 8 / 12 / 16 / 24 / 32)
+$spacing-scale: (
+  1: 4px,
+  2: 8px,
+  3: 12px,
+  4: 16px,
+  6: 24px,
+  8: 32px,
+);
+
+// Breakpoints
+$bp-mobile: 768px;
+$bp-tablet: 1024px;
+$bp-desktop: 1280px;
+
+// Z-index layers
+$z-layers: (
+  ambient: 0,
+  base: 1,
+  sticky: 20,
+  topbar: 40,
+  sidebar: 50,
+  backdrop: 70,
+  drawer: 80,
+  modal: 90,
+  toast: 100,
+);
+
+:root {
+  color-scheme: light;
+
+  // Light surfaces & typography
+  --bg-0: #{$bg-0};
+  --surface: #{$surface};
+  --surface-2: #{$surface-2};
+  --border: #{$border};
+  --text: #{$text};
+  --muted: #{$muted};
+
+  // Black ink surfaces
+  --ink: #{$ink};
+  --ink-text: #{$ink-text};
+  --ink-muted: #{$ink-muted};
+  --ink-border: #{$ink-border};
+  --ink-surface: rgba(233, 240, 236, 0.06);
+  --ink-hover: rgba(233, 240, 236, 0.10);
+  --ink-active-bg: rgba(34, 197, 94, 0.14);
+  --ink-backdrop: rgba(10, 13, 12, 0.78);
+  --ink-skeleton-hi: rgba(233, 240, 236, 0.12);
+
+  // Brand
+  --brand: #{$brand};
+  --brand-hover: #{$brand-hover};
+  --brand-bright: #{$brand-bright};
+  --brand-soft: #{$brand-soft};
+  --brand-grad: #{$brand-grad};
+  --brand-hero-grad: linear-gradient(90deg, #E9F0EC 0%, #22C55E 45%, #86EFAC 85%, #E9F0EC 100%);
+  --brand-border: rgba(21, 128, 61, 0.34);
+  --text-on-brand: #{$text-on-brand};
+  --focus-ring: rgba(21, 128, 61, 0.28);
+
+  // Statuses
+  --vacant: #{$vacant};
+  --vacant-soft: #{$vacant-soft};
+  --vacant-text: #{$vacant-text};
+  --vacant-border: rgba(22, 163, 74, 0.35);
+  --vacant-ring-tint: rgba(22, 163, 74, 0.16);
+
+  --occupied: #{$occupied};
+  --occupied-soft: #{$occupied-soft};
+  --occupied-text: #{$occupied-text};
+  --occupied-border: rgba(220, 38, 38, 0.34);
+
+  --reserved: #{$reserved};
+  --reserved-soft: #{$reserved-soft};
+  --reserved-text: #{$reserved-text};
+  --reserved-border: rgba(217, 119, 6, 0.38);
+  --reserved-ring-tint: rgba(217, 119, 6, 0.16);
+
+  --maintenance: #{$maintenance};
+  --maintenance-soft: #{$maintenance-soft};
+  --maintenance-text: #{$maintenance-text};
+  --maintenance-border: rgba(107, 114, 128, 0.36);
+  --maintenance-stripe: rgba(107, 114, 128, 0.12);
+
+  --info: #{$info};
+  --info-soft: #{$info-soft};
+  --info-border: rgba(11, 15, 13, 0.16);
+
+  // Light UI overlays & utility surface accents
+  --surface-glass: rgba(255, 255, 255, 0.90);
+  --border-subtle: rgba(11, 15, 13, 0.08);
+  --hover-tint: rgba(21, 128, 61, 0.05);
+  --backdrop-dim: rgba(11, 15, 13, 0.48);
+  --qr-paper: #FFFFFF;
+  --barrier-stripe-mask: rgba(255, 255, 255, 0.55);
+  --scanline-grad: linear-gradient(
+    180deg,
+    transparent,
+    rgba(34, 197, 94, 0.14),
+    rgba(34, 197, 94, 0.45),
+    transparent
+  );
+  --ambient-mesh:
+    radial-gradient(640px 420px at 14% 10%, rgba(21, 128, 61, 0.05), transparent 70%),
+    radial-gradient(680px 460px at 86% 18%, rgba(34, 197, 94, 0.045), transparent 72%),
+    radial-gradient(520px 380px at 52% 92%, rgba(21, 128, 61, 0.035), transparent 70%);
+  --ink-hero-mesh:
+    radial-gradient(520px 260px at 88% 12%, rgba(34, 197, 94, 0.16), transparent 72%),
+    radial-gradient(420px 240px at 12% 90%, rgba(22, 101, 52, 0.22), transparent 74%);
+
+  // Chart colorway & vehicles
+  --chart-1: #{$chart-1};
+  --chart-2: #{$chart-2};
+  --chart-3: #{$chart-3};
+  --chart-4: #{$chart-4};
+  --chart-5: #{$chart-5};
+  --chart-6: #{$chart-6};
+  --chart-grid: rgba(11, 15, 13, 0.08);
+  --chart-area-fill: rgba(21, 128, 61, 0.14);
+  --vehicle-car: #{$chart-2};
+  --vehicle-bike: #{$chart-1};
+
+  // Shadows (neutral layered for light surfaces; restrained green glow on black surfaces only)
+  --shadow-card: 0 1px 2px rgba(11, 15, 13, 0.05), 0 6px 16px -6px rgba(11, 15, 13, 0.08);
+  --shadow-lift: 0 4px 10px -2px rgba(11, 15, 13, 0.08), 0 14px 28px -8px rgba(11, 15, 13, 0.12);
+  --shadow-btn-primary: 0 1px 2px rgba(11, 15, 13, 0.14), 0 4px 10px -4px rgba(21, 128, 61, 0.28);
+  --shadow-btn-primary-hover: 0 2px 6px rgba(11, 15, 13, 0.18), 0 8px 16px -6px rgba(22, 101, 52, 0.34);
+  --ink-hero-glow: 0 20px 44px -18px rgba(10, 13, 12, 0.45), 0 0 36px -14px rgba(34, 197, 94, 0.22);
+
+  // Fonts, radii & spacing
+  --font-sans: #{$font-sans};
+  --font-mono: #{$font-mono};
+  --radius-card: #{$radius-card};
+  --radius-ctrl: #{$radius-ctrl};
+  --radius-chip: #{$radius-chip};
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  --sidebar-width: 252px;
+  --sidebar-collapsed-width: 76px;
+  --topbar-height: 64px;
+  --mobile-nav-height: 64px;
+}

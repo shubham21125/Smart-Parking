@@ -1,0 +1,74 @@
+.sp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+
+  &__icon {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  &--vacant,
+  &--completed,
+  &--granted,
+  &--paid,
+  &--approved {
+    color: var(--vacant-text);
+    background: var(--vacant-soft);
+    border-color: var(--vacant-border);
+  }
+
+  &--occupied,
+  &--denied,
+  &--failed,
+  &--rejected {
+    color: var(--occupied-text);
+    background: var(--occupied-soft);
+    border-color: var(--occupied-border);
+  }
+
+  &--reserved,
+  &--pending {
+    color: var(--reserved-text);
+    background: var(--reserved-soft);
+    border-color: var(--reserved-border);
+  }
+
+  &--maintenance,
+  &--cancelled,
+  &--expired,
+  &--paused,
+  &--unavailable {
+    color: var(--maintenance-text);
+    background: var(--maintenance-soft);
+    border-color: var(--maintenance-border);
+  }
+
+  &--active,
+  &--info,
+  &--both {
+    color: var(--info);
+    background: var(--info-soft);
+    border-color: var(--info-border);
+  }
+
+  &--car {
+    color: var(--text);
+    background: var(--surface-2);
+    border-color: var(--border);
+  }
+
+  &--bike {
+    color: var(--brand);
+    background: var(--brand-soft);
+    border-color: var(--brand-border);
+  }
+}

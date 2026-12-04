@@ -1,0 +1,145 @@
+@use "../abstracts/functions" as f;
+@use "../abstracts/mixins" as m;
+
+.sp-topbar {
+  position: sticky;
+  top: 0;
+  z-index: f.z(topbar);
+  height: var(--topbar-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-6);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+
+  @include m.mobile {
+    padding: 0 var(--sp-3);
+  }
+
+  &__left {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 0;
+
+    @include m.mobile {
+      gap: var(--sp-2);
+    }
+  }
+
+  &__menu-btn {
+    display: none;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+
+    @include m.mobile {
+      display: inline-flex;
+    }
+  }
+
+  &__title {
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    @include m.mobile {
+      font-size: 0.92rem;
+    }
+  }
+
+  &__right {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    flex-shrink: 0;
+
+    @include m.mobile {
+      gap: var(--sp-1);
+    }
+  }
+
+  &__status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 36px;
+    padding: 4px 12px;
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text);
+
+    @include m.mobile {
+      gap: 4px;
+      padding: 3px 7px;
+      font-size: 0.66rem;
+    }
+  }
+
+  &__status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--reserved);
+
+    &--online {
+      background: var(--vacant);
+    }
+
+    &--offline {
+      background: var(--occupied);
+    }
+  }
+
+  &__user {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+
+  &__user-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 3px 6px 3px 10px;
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    max-width: 240px;
+
+    @include m.mobile {
+      padding: 2px 6px;
+      max-width: 78px;
+      .sp-chip {
+        display: none;
+      }
+    }
+  }
+
+  &__user-name {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
