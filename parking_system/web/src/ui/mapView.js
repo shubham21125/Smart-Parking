@@ -136,7 +136,7 @@ export function createMapView(container, initialOptions = {}) {
     const tone = String(marker.status || "vacant").toLowerCase();
     return L.divIcon({
       className: "sp-map__spot-wrap",
-      html: `<button type="button" class="sp-map__spot-chip sp-map__spot-chip--${tone} ${isActive ? "sp-map__spot-chip--active" : ""}" data-map-spot-id="${Number(marker.id)}"></button>`,
+      html: `<span class="sp-map__spot-chip sp-map__spot-chip--${tone} ${isActive ? "sp-map__spot-chip--active" : ""}" data-map-spot-id="${Number(marker.id)}"></span>`,
       iconSize: [72, 34],
       iconAnchor: [36, 17],
     });
@@ -268,15 +268,20 @@ export function createMapView(container, initialOptions = {}) {
 
     for (const m of state.markers) {
       const isActive = m.id === state.activeMarkerId;
+      const labelText = `${m.title || m.label || "Spot"} ${m.priceText || ""}`.trim();
       const lm = L.marker([m.lat, m.lng], {
         icon: buildSpotDivIcon(m, isActive),
+        alt: labelText,
         zIndexOffset: isActive ? 400 : 10,
       }).addTo(spotMarkersLayer);
 
-      const chipBtn = lm.getElement()?.querySelector(".sp-map__spot-chip");
-      if (chipBtn) {
-        chipBtn.textContent = String(m.priceText || m.label || `#${m.id}`);
-        chipBtn.setAttribute("aria-label", `${m.title || m.label || "Spot"} ${m.priceText || ""}`.trim());
+      const markerEl = lm.getElement();
+      if (markerEl) {
+        markerEl.setAttribute("aria-label", labelText);
+      }
+      const chipEl = markerEl?.querySelector(".sp-map__spot-chip");
+      if (chipEl) {
+        chipEl.textContent = String(m.priceText || m.label || `#${m.id}`);
       }
 
       if (m.title || m.label) {
@@ -377,12 +382,12 @@ export function createMapView(container, initialOptions = {}) {
               }
               if (ox < oy) {
                 const push = (ox / 2 + 1) * (dx >= 0 ? 1 : -1);
-                a.bx = Math.max(36, Math.min(284, a.bx - push));
-                b.bx = Math.max(36, Math.min(284, b.bx + push));
+                a.bx = Math.max(38, Math.min(282, a.bx - push));
+                b.bx = Math.max(38, Math.min(282, b.bx + push));
               } else {
                 const push = (oy / 2 + 1) * (dy >= 0 ? 1 : -1);
-                a.by = Math.max(30, Math.min(226, a.by - push));
-                b.by = Math.max(30, Math.min(226, b.by + push));
+                a.by = Math.max(36, Math.min(220, a.by - push));
+                b.by = Math.max(36, Math.min(220, b.by + push));
               }
             }
           }

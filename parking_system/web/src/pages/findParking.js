@@ -548,13 +548,18 @@ export async function mount(container, ctx) {
           const isSelected = state.activeListingId === item.id;
           return html`<article
             class="sp-find-card ${isSelected ? "sp-find-card--active" : ""}"
-            tabindex="0"
             data-find-listing-id="${item.id}"
-            aria-label="${item.title}, ${item.locality}, ${formatRs(item.price_per_hour)} per hour, ${formatDistance(item.distance_m)}"
           >
             <div class="sp-find-card__head">
               <div>
-                <h2 class="sp-find-card__title">${item.title}</h2>
+                <h2 class="sp-find-card__title">
+                  <button
+                    type="button"
+                    class="sp-find-card__pick"
+                    data-find-focus="${item.id}"
+                    aria-label="${item.title}, ${item.locality}, ${formatRs(item.price_per_hour)} per hour, ${formatDistance(item.distance_m)}"
+                  >${item.title}</button>
+                </h2>
                 <div class="sp-find-card__loc">${item.locality}, ${item.city}</div>
               </div>
               <div class="u-cluster">
@@ -597,8 +602,10 @@ export async function mount(container, ctx) {
     }
 
     const cardEls = Array.from(resultsMount.querySelectorAll("[data-find-listing-id]"));
+    const focusBtns = cardEls.map((el) => el.querySelector("[data-find-focus]"));
     cardEls.forEach((cardEl, idx) => {
       const id = Number(cardEl.getAttribute("data-find-listing-id"));
+      const focusBtn = focusBtns[idx];
       const selectCard = () => {
         state.selectedListingId = id;
         state.activeListingId = id;
@@ -619,21 +626,17 @@ export async function mount(container, ctx) {
         if (e.target.closest("a")) return;
         selectCard();
       });
-      cardEl.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          if (e.target.closest("a")) return;
+      focusBtn?.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown" && idx + 1 < focusBtns.length) {
           e.preventDefault();
-          selectCard();
-        } else if (e.key === "ArrowDown" && idx + 1 < cardEls.length) {
-          e.preventDefault();
-          cardEls[idx + 1].focus();
+          focusBtns[idx + 1]?.focus();
           const nextId = Number(cardEls[idx + 1].getAttribute("data-find-listing-id"));
           state.activeListingId = nextId;
           syncCardHighlight({ scrollIntoView: false });
           mapCtrl?.setActiveMarker(nextId);
         } else if (e.key === "ArrowUp" && idx > 0) {
           e.preventDefault();
-          cardEls[idx - 1].focus();
+          focusBtns[idx - 1]?.focus();
           const prevId = Number(cardEls[idx - 1].getAttribute("data-find-listing-id"));
           state.activeListingId = prevId;
           syncCardHighlight({ scrollIntoView: false });
