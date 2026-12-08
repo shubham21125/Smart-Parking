@@ -29,6 +29,7 @@ import { renderStatusChip } from "../ui/statusChip.js";
 import { renderEmptyState } from "../ui/emptyState.js";
 import { renderSkeleton } from "../ui/skeleton.js";
 import { iconSvg } from "../ui/icons.js";
+import { renderAlertHead } from "../ui/alert.js";
 import { animateStepPanelIn, animateStepperProgress } from "../animations/bookSlot.js";
 
 const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -209,7 +210,7 @@ export async function mount(container, ctx) {
       setSafeHtml(
         container,
         html`<div class="sp-alert sp-alert--error" role="alert">
-          <div class="sp-alert__title">Could not load listing</div>
+          ${renderAlertHead("error", "Could not load listing")}
           <div class="sp-alert__detail">${err?.detail || "Request failed."}</div>
         </div>`
       );
@@ -511,7 +512,7 @@ export async function mount(container, ctx) {
         <div class="u-cluster" style="justify-content: space-between;">
           <div>
             <strong>Pin Spot Location</strong>
-            <p class="sp-field__hint">Click/tap on the map or drag the green marker to place your entrance pin.</p>
+            <p class="sp-field__hint">Click/tap on the map or drag the blue marker to place your entrance pin.</p>
           </div>
           <button type="button" class="sp-btn" id="host-use-geoloc-btn">
             ${iconSvg("compass", { size: 16 })}
@@ -579,7 +580,7 @@ export async function mount(container, ctx) {
                 <span class="sp-field__label">Weekly Hours Grid (Mon–Sun)</span>
                 <span class="sp-field__hint">Use HH:MM; e.g. 20:00 &rarr; 08:00 wraps overnight, 00:00 &rarr; 24:00 is all day.</span>
               </div>
-              ${err.weeklyGrid ? html`<div class="sp-alert sp-alert--error" role="alert"><div class="sp-alert__detail">${err.weeklyGrid}</div></div>` : ""}
+              ${err.weeklyGrid ? html`<div class="sp-alert sp-alert--error" role="alert">${renderAlertHead("error")}<div class="sp-alert__detail">${err.weeklyGrid}</div></div>` : ""}
 
               <div class="sp-weekly-grid">
                 ${WEEKDAY_NAMES.map((dayName, wd) => {
@@ -655,7 +656,7 @@ export async function mount(container, ctx) {
                   <span>Add dated window</span>
                 </button>
               </div>
-              ${err.windows ? html`<div class="sp-alert sp-alert--error" role="alert"><div class="sp-alert__detail">${err.windows}</div></div>` : ""}
+              ${err.windows ? html`<div class="sp-alert sp-alert--error" role="alert">${renderAlertHead("error")}<div class="sp-alert__detail">${err.windows}</div></div>` : ""}
               ${f.windows.map(
                 (w, idx) => html`<div class="sp-blocks-panel__row" data-dated-win-idx="${idx}">
                   <div class="u-cluster" style="flex: 1;">
@@ -673,8 +674,8 @@ export async function mount(container, ctx) {
               )}
             </div>
           </div>`
-        : html`<div class="sp-alert" role="status">
-            <div class="sp-alert__title">24/7 Continuous Availability Selected</div>
+        : html`<div class="sp-alert sp-alert--info" role="status">
+            ${renderAlertHead("info", "24/7 Continuous Availability Selected")}
             <div class="sp-alert__detail">Your spot stays searchable all day and night during its validity period, minus any one-off blocks you add.</div>
           </div>`}
 
@@ -803,12 +804,12 @@ export async function mount(container, ctx) {
             </button>
           </div>
           ${state.previewError
-            ? html`<div class="sp-alert sp-alert--error" role="alert"><div class="sp-alert__detail">${state.previewError}</div></div>`
+            ? html`<div class="sp-alert sp-alert--error" role="alert">${renderAlertHead("error")}<div class="sp-alert__detail">${state.previewError}</div></div>`
             : state.previewLoading
               ? renderSkeleton({ height: 84, label: "Loading 14-day schedule preview" })
               : p
-                ? html`<div class="sp-alert ${p.valid ? "" : "sp-alert--error"}" role="status">
-                      <div class="sp-alert__title" id="host-preview-summary">${p.summary_text}</div>
+                ? html`<div class="sp-alert ${p.valid ? "sp-alert--success" : "sp-alert--error"}" role="status">
+                      ${renderAlertHead(p.valid ? "success" : "error", html`<span id="host-preview-summary">${p.summary_text}</span>`)}
                       ${(p.warnings || []).length
                         ? html`<ul style="margin: 6px 0 0 18px;">${p.warnings.map((w) => html`<li>${w}</li>`)}</ul>`
                         : html`<div class="sp-alert__detail">${(p.intervals || []).length} open interval(s) scheduled over the next 14 days.</div>`}
@@ -1156,7 +1157,7 @@ export async function mount(container, ctx) {
             ${renderStepper({ steps: WIZARD_STEPS, current: state.step, fillPct: fromPct })}
             ${state.stepError
               ? html`<div class="sp-alert sp-alert--error" role="alert">
-                  <div class="sp-alert__title">${state.stepError}</div>
+                  ${renderAlertHead("error", state.stepError)}
                 </div>`
               : ""}
             <div id="host-wizard-step-panel">${panelBody}</div>
@@ -1320,11 +1321,11 @@ export async function mount(container, ctx) {
             })}
 
             ${state.stepError
-              ? html`<div class="sp-alert sp-alert--error" role="alert"><div class="sp-alert__title">${state.stepError}</div></div>`
+              ? html`<div class="sp-alert sp-alert--error" role="alert">${renderAlertHead("error", state.stepError)}</div>`
               : ""}
             ${state.affectedFutureBookings && state.affectedFutureBookings > 0
-              ? html`<div class="sp-alert" role="status" id="host-affected-bookings-alert">
-                  <div class="sp-alert__title">Schedule saved &middot; ${state.affectedFutureBookings} existing future booking(s) preserved</div>
+              ? html`<div class="sp-alert sp-alert--success" role="status" id="host-affected-bookings-alert">
+                  ${renderAlertHead("success", html`Schedule saved &middot; ${state.affectedFutureBookings} existing future booking(s) preserved`)}
                   <div class="sp-alert__detail">Already-confirmed bookings outside your updated hours remain valid and honoured.</div>
                 </div>`
               : ""}

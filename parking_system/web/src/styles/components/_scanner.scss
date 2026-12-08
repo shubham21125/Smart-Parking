@@ -143,7 +143,7 @@
 
   &__overlay-desc {
     font-size: 0.82rem;
-    color: var(--ink-muted);
+    color: var(--soft);
     line-height: 1.45;
   }
 
@@ -180,8 +180,8 @@
 
     &:hover,
     &--dragover {
-      background: var(--brand-soft);
-      border-color: var(--brand);
+      background: var(--mist);
+      border-color: var(--blue);
     }
 
     &:focus-visible {
@@ -193,8 +193,9 @@
     width: 44px;
     height: 44px;
     border-radius: var(--radius-ctrl);
-    background: var(--brand-soft);
-    color: var(--brand);
+    background: var(--mist);
+    color: var(--blue);
+    border: 1.5px solid var(--blue);
     display: inline-flex;
     align-items: center;
     justify-content: center;

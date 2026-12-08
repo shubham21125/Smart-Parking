@@ -74,6 +74,7 @@ export function createStore() {
       lastCheckedAt: null,
     },
     toasts: [],
+    searchWindow: null,
     ui: {
       sidebarCollapsed: readInitialSidebarCollapsed(),
       mobileNavOpen: false,
@@ -126,12 +127,41 @@ export function createStore() {
         ...state,
         auth: { token: null, user: null },
         location: null,
+        searchWindow: null,
       };
       if (typeof window !== "undefined") {
         safeStorageSet(window.sessionStorage, AUTH_TOKEN_KEY, null);
         safeStorageSet(window.sessionStorage, AUTH_USER_KEY, null);
         safeStorageSet(window.sessionStorage, LOCATION_STORAGE_KEY, null);
       }
+      notify();
+    },
+
+    setSearchWindow(win) {
+      if (!win || typeof win !== "object") return null;
+      const next = {
+        mode: win.mode === "window" ? "window" : "now",
+        date: typeof win.date === "string" ? win.date : "",
+        time: typeof win.time === "string" ? win.time : "",
+        durationMin: Number.isFinite(Number(win.durationMin)) ? Number(win.durationMin) : 120,
+        startIso: typeof win.startIso === "string" ? win.startIso : "",
+        endIso: typeof win.endIso === "string" ? win.endIso : "",
+        vehicleType: win.vehicleType === "BIKE" ? "BIKE" : "CAR",
+      };
+      state = {
+        ...state,
+        searchWindow: next,
+      };
+      notify();
+      return next;
+    },
+
+    clearSearchWindow() {
+      if (state.searchWindow === null) return;
+      state = {
+        ...state,
+        searchWindow: null,
+      };
       notify();
     },
 

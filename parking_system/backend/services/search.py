@@ -38,7 +38,7 @@ from backend.schemas import (
     SlotDisplayStatus,
 )
 from backend.services.availability import window_fits_availability
-from backend.services.booking import _vehicle_allowed
+from backend.services.booking import _vehicle_allowed, list_free_slots_for_listing
 from backend.services.fee_engine import effective_listing_hourly_rate
 from backend.services.geo import (
     bounding_box,
@@ -46,7 +46,6 @@ from backend.services.geo import (
     round_public_coord,
     walk_minutes_approx,
 )
-from backend.services.slot_status import get_slot_status
 
 _GRACE = timedelta(minutes=15)
 _PAST_TOLERANCE = timedelta(minutes=1)
@@ -198,26 +197,10 @@ def _evaluate_listing_candidate(
     if not fits:
         return None, 0.0
 
-    is_managed = listing.type == ListingType.MANAGED_LOT
-    check_cv_now = is_managed and search_start <= ref + _GRACE
-
-    free_slots = 0
-    for slot in listing.slots:
-        if slot.is_maintenance:
-            continue
-        relevant = bookings_by_slot.get(slot.id, [])
-        if check_cv_now:
-            st_now = get_slot_status(slot, ref, relevant, listing=listing)
-            if st_now == SlotDisplayStatus.OCCUPIED:
-                continue
-        has_overlap = any(
-            existing.start_time < search_end and existing.end_time > search_start
-            for existing in relevant
-        )
-        if has_overlap:
-            continue
-        free_slots += 1
-
+    free_slot_list, _ = list_free_slots_for_listing(
+        listing, bookings_by_slot, search_start, search_end, ref
+    )
+    free_slots = len(free_slot_list)
     if free_slots < 1:
         return None, 0.0
 

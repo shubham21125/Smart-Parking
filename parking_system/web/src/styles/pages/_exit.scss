@@ -37,13 +37,13 @@
     padding: var(--sp-4);
     border-radius: var(--radius-ctrl);
     background: var(--ink);
-    color: var(--ink-text);
+    color: var(--white);
   }
 
   &__total-label {
     font-size: 0.85rem;
     font-weight: 600;
-    color: var(--ink-muted);
+    color: var(--soft);
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
@@ -52,7 +52,7 @@
     font-family: var(--font-mono);
     font-size: 1.75rem;
     font-weight: 700;
-    color: var(--brand-bright);
+    color: var(--white);
   }
 }
 
@@ -130,9 +130,10 @@
 .sp-zero-fee-card {
   padding: var(--sp-4);
   border-radius: var(--radius-ctrl);
-  border: 1px solid var(--vacant-border);
-  background: var(--vacant-soft);
-  color: var(--vacant-text);
+  border: 1px solid var(--soft);
+  border-left: 6px solid var(--blue);
+  background: var(--white);
+  color: var(--ink);
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);

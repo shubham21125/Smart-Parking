@@ -89,6 +89,21 @@ export function getMyEarnings(signal) {
   return apiFetch("/me/earnings", { signal });
 }
 
+export function getMyListingBookings({ status, limit = 50, listingId } = {}, signal) {
+  return apiFetch("/me/listing-bookings", {
+    params: { status, limit, listing_id: listingId },
+    signal,
+  });
+}
+
+export function quoteListing(listingId, payload, signal) {
+  return apiFetch(`/listings/${listingId}/quote`, {
+    method: "POST",
+    body: payload,
+    signal,
+  });
+}
+
 export function searchListings(payload, signal) {
   return apiFetch("/listings/search", {
     method: "POST",

@@ -18,17 +18,23 @@ export function renderBarrierGate({
       ? "sp-barrier--denied"
       : "";
   const strokeVar = isOpen
-    ? "var(--vacant)"
+    ? "var(--blue)"
     : isDenied
-      ? "var(--occupied)"
+      ? "var(--ink)"
       : "var(--brand)";
+  const ringStrokeVar = isOpen
+    ? "var(--mid)"
+    : isDenied
+      ? "var(--ink)"
+      : "var(--brand)";
+  const ringDash = isDenied ? ' stroke-dasharray="5 4"' : "";
 
   const chipStatus = isOpen ? "GRANTED" : isDenied ? "DENIED" : st === "VERIFYING" ? "PENDING" : "INFO";
 
   const svg = raw(`<svg class="sp-barrier__svg" xmlns="http://www.w3.org/2000/svg" width="144" height="106" viewBox="0 -48 144 126" fill="none" aria-hidden="true">
     <rect x="8" y="34" width="26" height="36" rx="6" fill="var(--surface-2)" stroke="var(--border)" stroke-width="2" />
     <circle cx="21" cy="43" r="4.5" fill="${strokeVar}" />
-    <circle class="sp-barrier__ring" cx="95" cy="46" r="20" fill="none" stroke="${strokeVar}" stroke-width="2.5" opacity="0" />
+    <circle class="sp-barrier__ring" cx="95" cy="46" r="20" fill="none" stroke="${ringStrokeVar}" stroke-width="2.5"${ringDash} opacity="0" />
     <g class="sp-barrier__arm">
       <rect x="26" y="48" width="102" height="8" rx="4" fill="${strokeVar}" />
       <rect class="sp-barrier__stripe-mask" x="44" y="48" width="12" height="8" />

@@ -7,9 +7,6 @@
     font-family: var(--font-mono);
     font-size: clamp(3rem, 8vw, 4.5rem);
     font-weight: 800;
-    background: var(--brand-grad);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--blue);
   }
 }

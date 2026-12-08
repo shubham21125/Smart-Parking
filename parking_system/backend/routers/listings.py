@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from backend.auth import decode_access_token, get_current_user
 from backend.database import get_db
-from backend.models import User
+from backend.models import BookingStatus, User
 from backend.schemas import (
     AvailabilityBlockIn,
     AvailabilityBlockOut,
@@ -24,9 +24,13 @@ from backend.schemas import (
     ListingPauseIn,
     ListingPublicAvailabilityOut,
     ListingPublicOut,
+    ListingQuoteIn,
+    ListingQuoteOut,
     ListingSearchIn,
     ListingSearchOut,
     ListingUpdateIn,
+    OwnerEarningsOut,
+    OwnerListingBookingOut,
     QuickSellIn,
 )
 from backend.services.search import enforce_search_rate_limit, search_listings
@@ -36,9 +40,12 @@ from backend.services.listings import (
     create_quick_sell_window,
     delete_or_archive_listing,
     get_listing_or_404,
+    get_owner_earnings,
+    get_owner_listing_bookings,
     get_public_availability,
     list_my_listings,
     preview_unsaved_availability,
+    quote_listing,
     remove_listing_block,
     set_listing_paused,
     to_listing_public_out,
@@ -278,3 +285,58 @@ def post_quick_sell(
 ) -> AvailabilityWindowOut:
     win = create_quick_sell_window(db, current_user, listing_id, payload)
     return AvailabilityWindowOut.model_validate(win)
+
+
+@router.post(
+    "/listings/{listing_id}/quote",
+    response_model=ListingQuoteOut,
+    summary="Quote price and availability fit for a booking window on a listing",
+)
+def post_listing_quote(
+    listing_id: int,
+    payload: ListingQuoteIn,
+    db: Session = Depends(get_db),
+) -> ListingQuoteOut:
+    return quote_listing(db, listing_id, payload)
+
+
+@router.get(
+    "/me/earnings",
+    response_model=OwnerEarningsOut,
+    summary="Owner earnings summary across caller's PRIVATE listings",
+)
+def get_my_earnings(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> OwnerEarningsOut:
+    return get_owner_earnings(db, current_user)
+
+
+@router.get(
+    "/me/listing-bookings",
+    response_model=list[OwnerListingBookingOut],
+    summary="Masked booking list across caller's owned PRIVATE listings",
+)
+def get_my_listing_bookings(
+    status_param: str | None = Query(None, alias="status"),
+    limit: int = Query(50, ge=1, le=200),
+    listing_id: int | None = Query(None, ge=1),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[OwnerListingBookingOut]:
+    parsed_status: BookingStatus | None = None
+    if status_param is not None and status_param.strip():
+        try:
+            parsed_status = BookingStatus(status_param.strip().upper())
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid booking status filter '{status_param}'.",
+            ) from exc
+    return get_owner_listing_bookings(
+        db,
+        current_user,
+        status_filter=parsed_status,
+        limit=limit,
+        listing_id=listing_id,
+    )

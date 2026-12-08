@@ -6,6 +6,7 @@ import { getVisionStatus } from "../api/vision.js";
 import { iconSvg } from "../ui/icons.js";
 import { renderKpiCard } from "../ui/kpiCard.js";
 import { renderButton } from "../ui/button.js";
+import { renderAlertHead } from "../ui/alert.js";
 import {
   animateFeatureCards,
   animateHowItWorks,
@@ -114,6 +115,7 @@ export async function mount(container, ctx) {
       </section>
 
       <div class="sp-alert sp-alert--warning" id="home-offline-banner" hidden role="status">
+        ${renderAlertHead("warning")}
         <div class="u-cluster" style="justify-content: space-between; width: 100%;">
           <span>Live telemetry offline. Start the FastAPI backend to stream lot counts and camera status.</span>
           ${renderButton({ label: "Retry", size: "sm", icon: "refresh", id: "home-retry-btn" })}

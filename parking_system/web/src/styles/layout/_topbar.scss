@@ -11,8 +11,7 @@
   justify-content: space-between;
   gap: var(--sp-3);
   padding: 0 var(--sp-6);
-  background: var(--surface-glass);
-  backdrop-filter: blur(12px);
+  background: var(--white);
   border-bottom: 1px solid var(--border);
 
   @include m.mobile {
@@ -97,14 +96,14 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--reserved);
+    background: var(--mid);
 
     &--online {
-      background: var(--vacant);
+      background: var(--blue);
     }
 
     &--offline {
-      background: var(--occupied);
+      background: var(--ink);
     }
   }
 

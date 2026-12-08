@@ -19,6 +19,7 @@ import { searchListings } from "../api/listings.js";
 import { createMapView } from "../ui/mapView.js";
 import { renderPageHeader } from "../ui/pageHeader.js";
 import { renderStatusChip } from "../ui/statusChip.js";
+import { renderAlertHead } from "../ui/alert.js";
 import { renderEmptyState } from "../ui/emptyState.js";
 import { renderSkeleton } from "../ui/skeleton.js";
 import { iconSvg } from "../ui/icons.js";
@@ -61,10 +62,51 @@ function defaultStartTimeNextSlot() {
   return `${hh}:00`;
 }
 
+let findMounted = false;
+let findMapCtrl = null;
+let findSearchCtrl = null;
+let findSearchDebounce = null;
+
+function clearFindTimers() {
+  if (findSearchDebounce !== null) {
+    window.clearTimeout(findSearchDebounce);
+    findSearchDebounce = null;
+  }
+}
+
+function abortFindSearch() {
+  clearFindTimers();
+  if (findSearchCtrl) {
+    findSearchCtrl.abort();
+    findSearchCtrl = null;
+  }
+}
+
+export function stopActivity() {
+  abortFindSearch();
+}
+
+export function unmount() {
+  findMounted = false;
+  abortFindSearch();
+  if (findMapCtrl) {
+    findMapCtrl.destroy();
+    findMapCtrl = null;
+  }
+}
+
 export async function mount(container, ctx) {
+  findMounted = true;
+  abortFindSearch();
+  if (findMapCtrl) {
+    findMapCtrl.destroy();
+    findMapCtrl = null;
+  }
+  const mapRef = {
+    get value() { return findMapCtrl; },
+    set value(v) { findMapCtrl = v; },
+  };
   let mounted = true;
-  let mapCtrl = null;
-  let searchCtrl = null;
 
   let publicCfg = {
     demo_center: { lat: 12.9716, lng: 77.5946, city: "Bengaluru" },
@@ -86,19 +128,21 @@ export async function mount(container, ctx) {
   }
   if (!mounted || ctx.signal.aborted) return;
 
-  const radii = Array.isArray(publicCfg.radius_options_km) && publicCfg.radius_options_km.length
-    ? publicCfg.radius_options_km
+  const baseRadii = Array.isArray(publicCfg.radius_options_km) && publicCfg.radius_options_km.length
+    ? publicCfg.radius_options_km.map((x) => Number(x)).filter((x) => Number.isFinite(x) && x > 0)
     : [1, 2, 5, 10];
+  const radii = Array.from(new Set([...baseRadii, 25])).sort((a, b) => a - b);
 
+  const savedWin = ctx.store.getState().searchWindow;
   const state = {
     locating: false,
     geolocFeedback: null, // { reason, title, detail }
-    mode: "now", // "now" | "window"
-    nowDurationMin: 120,
-    windowDate: getZonedTodayString(DISPLAY_TZ),
-    windowStart: defaultStartTimeNextSlot(),
-    windowDurationMin: 120,
-    vehicleType: "CAR",
+    mode: savedWin?.mode || "now", // "now" | "window"
+    nowDurationMin: savedWin?.mode === "now" && savedWin?.durationMin ? Number(savedWin.durationMin) : 120,
+    windowDate: savedWin?.date || getZonedTodayString(DISPLAY_TZ),
+    windowStart: savedWin?.time || defaultStartTimeNextSlot(),
+    windowDurationMin: savedWin?.mode === "window" && savedWin?.durationMin ? Number(savedWin.durationMin) : 120,
+    vehicleType: savedWin?.vehicleType || "CAR",
     radiusKm: radii.includes(5) ? 5 : radii[0],
     maxPrice: "",
     sort: "distance", // "distance" | "price"
@@ -112,16 +156,47 @@ export async function mount(container, ctx) {
   };
 
   const destroyMap = () => {
-    if (mapCtrl) {
-      mapCtrl.destroy();
-      mapCtrl = null;
+    if (findMapCtrl) {
+      findMapCtrl.destroy();
+      findMapCtrl = null;
     }
   };
 
   const abortSearch = () => {
-    if (searchCtrl) {
-      searchCtrl.abort();
-      searchCtrl = null;
+    abortFindSearch();
+  };
+
+  const syncWindowToStore = () => {
+    try {
+      if (state.mode === "now") {
+        const startDt = new Date();
+        const endDt = new Date(startDt.getTime() + Number(state.nowDurationMin) * 60000);
+        const inp = defaultStartTimeNextSlot();
+        ctx.store.setSearchWindow({
+          mode: "now",
+          date: getZonedTodayString(DISPLAY_TZ, startDt.getTime()),
+          time: state.windowStart || inp,
+          durationMin: Number(state.nowDurationMin) || 120,
+          startIso: startDt.toISOString(),
+          endIso: endDt.toISOString(),
+          vehicleType: state.vehicleType,
+        });
+      } else {
+        const startIso = zonedInputToUtcIso(state.windowDate, state.windowStart, DISPLAY_TZ);
+        const durMin = Number(state.windowDurationMin) || 120;
+        const endIso = new Date(Date.parse(startIso) + durMin * 60000).toISOString();
+        ctx.store.setSearchWindow({
+          mode: "window",
+          date: state.windowDate,
+          time: state.windowStart,
+          durationMin: durMin,
+          startIso,
+          endIso,
+          vehicleType: state.vehicleType,
+        });
+      }
+    } catch {
+      // Ignore transient invalid input while typing
     }
   };
 
@@ -163,12 +238,12 @@ export async function mount(container, ctx) {
           <div class="sp-field" style="flex: 0 0 auto;">
             <span class="sp-field__label">When</span>
             <div class="sp-preset-group" role="group" aria-label="Time mode">
-              <button type="button" class="sp-preset-btn" data-find-mode="now" aria-pressed="true">Now</button>
-              <button type="button" class="sp-preset-btn" data-find-mode="window" aria-pressed="false">Choose time</button>
+              <button type="button" class="sp-preset-btn" data-find-mode="now" aria-pressed="${state.mode === "now" ? "true" : "false"}">Now</button>
+              <button type="button" class="sp-preset-btn" data-find-mode="window" aria-pressed="${state.mode === "window" ? "true" : "false"}">Choose time</button>
             </div>
           </div>
 
-          <div class="sp-find-controls__field" id="find-now-dur-wrap">
+          <div class="sp-find-controls__field" id="find-now-dur-wrap" ${state.mode === "window" ? "hidden" : ""}>
             <label class="sp-field__label" for="find-now-duration">Duration from now</label>
             <select id="find-now-duration" class="sp-select">
               ${NOW_DURATIONS.map(
@@ -177,7 +252,7 @@ export async function mount(container, ctx) {
             </select>
           </div>
 
-          <div class="sp-find-controls__row" id="find-window-inputs" hidden style="flex: 2 1 360px;">
+          <div class="sp-find-controls__row" id="find-window-inputs" ${state.mode === "now" ? "hidden" : ""} style="flex: 2 1 360px;">
             <div class="sp-find-controls__field">
               <label class="sp-field__label" for="find-win-date">Date (${DISPLAY_TZ})</label>
               <input id="find-win-date" type="date" class="sp-input" value="${state.windowDate}" />
@@ -199,8 +274,8 @@ export async function mount(container, ctx) {
           <div class="sp-field" style="flex: 0 0 auto;">
             <span class="sp-field__label">Vehicle</span>
             <div class="sp-preset-group" role="group" aria-label="Vehicle type">
-              <button type="button" class="sp-preset-btn" data-find-vtype="CAR" aria-pressed="true">Car</button>
-              <button type="button" class="sp-preset-btn" data-find-vtype="BIKE" aria-pressed="false">Bike</button>
+              <button type="button" class="sp-preset-btn" data-find-vtype="CAR" aria-pressed="${state.vehicleType === "CAR" ? "true" : "false"}">Car</button>
+              <button type="button" class="sp-preset-btn" data-find-vtype="BIKE" aria-pressed="${state.vehicleType === "BIKE" ? "true" : "false"}">Bike</button>
             </div>
           </div>
 
@@ -261,7 +336,7 @@ export async function mount(container, ctx) {
 
   const initCenter = ctx.store.getState().location || publicCfg.demo_center || { lat: 12.9716, lng: 77.5946 };
 
-  mapCtrl = createMapView(mapMountEl, {
+  mapRef.value = createMapView(mapMountEl, {
     center: { lat: initCenter.lat, lng: initCenter.lng },
     zoom: zoomForRadius(state.radiusKm),
     radiusKm: state.radiusKm,
@@ -297,7 +372,7 @@ export async function mount(container, ctx) {
     onMarkerHover: (marker) => {
       state.activeListingId = marker ? marker.id : state.selectedListingId;
       syncCardHighlight({ scrollIntoView: false });
-      mapCtrl?.setActiveMarker(state.activeListingId);
+      mapRef.value?.setActiveMarker(state.activeListingId);
     },
     onModeChange: () => {
       animateMarkerPopIn(mapMountEl, ctx.gsapCtx);
@@ -320,6 +395,7 @@ export async function mount(container, ctx) {
   };
 
   const syncMapFromState = () => {
+    const mapCtrl = mapRef.value;
     if (!mapCtrl) return;
     const loc = ctx.store.getState().location;
     const targetCenter = loc || publicCfg.demo_center || { lat: 12.9716, lng: 77.5946 };
@@ -359,7 +435,7 @@ export async function mount(container, ctx) {
       setSafeHtml(
         locStatusMount,
         html`<div class="sp-alert sp-alert--warning" role="alert" id="find-geoloc-status" data-geoloc-reason="${fb.reason}">
-          <div class="sp-alert__title">${fb.title}</div>
+          ${renderAlertHead("warning", fb.title)}
           <div class="sp-alert__detail">${fb.detail}</div>
         </div>`
       );
@@ -402,7 +478,7 @@ export async function mount(container, ctx) {
 
         ${lowAcc
           ? html`<div class="sp-alert sp-alert--warning" role="status" id="find-accuracy-warn">
-              <div class="sp-alert__title">Approximate Laptop / Network Location (${accText})</div>
+              ${renderAlertHead("warning", html`Approximate Laptop / Network Location (${accText})`)}
               <div class="sp-alert__detail u-cluster" style="justify-content: space-between; margin-top: 4px;">
                 <span>Accuracy exceeds 1,000 m. Drag the map pin to your exact destination or retry high-accuracy GPS.</span>
                 <button type="button" class="sp-btn sp-btn--sm" id="find-adjust-pin-btn" style="min-height: 44px;">Adjust pin</button>
@@ -421,7 +497,7 @@ export async function mount(container, ctx) {
       mapMountEl?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "center" });
       ctx.store.pushToast({
         title: "Adjust pin on map",
-        message: "Click or drag the green pin to set an exact coordinate.",
+        message: "Click or drag the blue pin to set an exact coordinate.",
         tone: "info",
       });
     });
@@ -465,7 +541,7 @@ export async function mount(container, ctx) {
       setSafeHtml(
         resultsMount,
         html`<div class="sp-alert sp-alert--error" role="alert" id="find-error-alert">
-          <div class="sp-alert__title">${state.searchError.title}</div>
+          ${renderAlertHead("error", state.searchError.title)}
           <div class="sp-alert__detail">${state.searchError.detail}</div>
         </div>`
       );
@@ -478,7 +554,11 @@ export async function mount(container, ctx) {
 
     if (!items.length) {
       const nearest = outside[0];
-      const nextRadius = Math.min(25, Math.max(state.radiusKm * 2, nearest ? Math.ceil(nearest.distance_m / 1000) + 1 : 10));
+      const largerChips = radii.filter((r) => r > state.radiusKm);
+      const nextRadius =
+        (nearest ? largerChips.find((r) => r * 1000 >= nearest.distance_m) : null) ||
+        largerChips[0] ||
+        null;
       const nearestMsg = nearest
         ? `Nothing within ${state.radiusKm} km. Nearest qualifying spot is ${formatDistance(nearest.distance_m)} away.`
         : `No vacant qualifying spots match these filters within ${state.radiusKm} km.`;
@@ -492,11 +572,12 @@ export async function mount(container, ctx) {
                 icon: "mapPin",
                 title: `No Spots Within ${state.radiusKm} km`,
                 message: nearestMsg,
-                actionHtml: nearest
-                  ? html`<button type="button" class="sp-btn sp-btn--primary" id="find-widen-radius-btn" data-widen-km="${nextRadius}">
-                      Widen radius to ${nextRadius} km
-                    </button>`
-                  : "",
+                actionHtml:
+                  nextRadius !== null
+                    ? html`<button type="button" class="sp-btn sp-btn--primary" id="find-widen-radius-btn" data-widen-km="${nextRadius}">
+                        Widen radius to ${nextRadius} km
+                      </button>`
+                    : "",
               })}
             </div>
           </section>
@@ -525,7 +606,7 @@ export async function mount(container, ctx) {
       );
 
       resultsMount.querySelector("#find-widen-radius-btn")?.addEventListener("click", (e) => {
-        const km = Number(e.currentTarget.getAttribute("data-widen-km")) || 10;
+        const km = Number(e.currentTarget.getAttribute("data-widen-km")) || radii[radii.length - 1] || 25;
         state.radiusKm = km;
         container.querySelectorAll("[data-find-radius]").forEach((b) => {
           b.setAttribute("aria-pressed", Number(b.getAttribute("data-find-radius")) === km ? "true" : "false");
@@ -571,7 +652,7 @@ export async function mount(container, ctx) {
             <div class="sp-find-card__metrics">
               <div class="u-cluster">
                 <span class="sp-find-card__price">${formatRs(item.price_per_hour)}/hr</span>
-                ${item.negotiable ? html`<span class="sp-chip sp-chip--reserved">Negotiable</span>` : ""}
+                ${item.negotiable ? renderStatusChip("NEGOTIABLE") : ""}
               </div>
               <div class="u-cluster u-muted">
                 <span class="u-mono">${formatDistance(item.distance_m)}</span>
@@ -610,17 +691,17 @@ export async function mount(container, ctx) {
         state.selectedListingId = id;
         state.activeListingId = id;
         syncCardHighlight({ scrollIntoView: false });
-        mapCtrl?.focusMarker(id, { openPopup: true, pan: true });
+        mapRef.value?.focusMarker(id, { openPopup: true, pan: true });
       };
       cardEl.addEventListener("mouseenter", () => {
         state.activeListingId = id;
         syncCardHighlight({ scrollIntoView: false });
-        mapCtrl?.setActiveMarker(id);
+        mapRef.value?.setActiveMarker(id);
       });
       cardEl.addEventListener("mouseleave", () => {
         state.activeListingId = state.selectedListingId;
         syncCardHighlight({ scrollIntoView: false });
-        mapCtrl?.setActiveMarker(state.activeListingId);
+        mapRef.value?.setActiveMarker(state.activeListingId);
       });
       cardEl.addEventListener("click", (e) => {
         if (e.target.closest("a")) return;
@@ -633,14 +714,14 @@ export async function mount(container, ctx) {
           const nextId = Number(cardEls[idx + 1].getAttribute("data-find-listing-id"));
           state.activeListingId = nextId;
           syncCardHighlight({ scrollIntoView: false });
-          mapCtrl?.setActiveMarker(nextId);
+          mapRef.value?.setActiveMarker(nextId);
         } else if (e.key === "ArrowUp" && idx > 0) {
           e.preventDefault();
           focusBtns[idx - 1]?.focus();
           const prevId = Number(cardEls[idx - 1].getAttribute("data-find-listing-id"));
           state.activeListingId = prevId;
           syncCardHighlight({ scrollIntoView: false });
-          mapCtrl?.setActiveMarker(prevId);
+          mapRef.value?.setActiveMarker(prevId);
         }
       });
     });
@@ -679,7 +760,8 @@ export async function mount(container, ctx) {
   };
 
   const runSearch = async ({ useFlip = false } = {}) => {
-    if (!mounted) return;
+    if (!mounted || !findMounted) return;
+    syncWindowToStore();
     const loc = ctx.store.getState().location;
     if (!loc) {
       renderResults();
@@ -703,8 +785,8 @@ export async function mount(container, ctx) {
 
     const flipState = useFlip ? captureResultCardsFlip(resultsMount) : null;
     abortSearch();
-    searchCtrl = new AbortController();
-    const activeAbort = searchCtrl;
+    findSearchCtrl = new AbortController();
+    const activeAbort = findSearchCtrl;
 
     if (!useFlip) {
       state.loading = true;
@@ -714,14 +796,14 @@ export async function mount(container, ctx) {
 
     try {
       const res = await searchListings(payload, activeAbort.signal);
-      if (!mounted || activeAbort.signal.aborted || ctx.signal.aborted) return;
+      if (!mounted || !findMounted || activeAbort.signal.aborted || ctx.signal.aborted) return;
       state.loading = false;
       state.searchError = null;
       state.searchData = res;
       renderResults({ flipFrom: flipState });
       syncMapFromState();
     } catch (err) {
-      if (!mounted || err?.name === "AbortError" || ctx.signal.aborted) return;
+      if (!mounted || !findMounted || err?.name === "AbortError" || ctx.signal.aborted) return;
       state.loading = false;
       state.searchError = {
         title: err?.status === 429 ? "Too Many Search Requests (429)" : "Search Unavailable",
@@ -730,8 +812,18 @@ export async function mount(container, ctx) {
       renderResults();
       syncMapFromState();
     } finally {
-      if (searchCtrl === activeAbort) searchCtrl = null;
+      if (findSearchCtrl === activeAbort) findSearchCtrl = null;
     }
+  };
+
+  const scheduleSearch = ({ useFlip = false } = {}) => {
+    syncWindowToStore();
+    if (!mounted || !findMounted) return;
+    abortSearch();
+    findSearchDebounce = window.setTimeout(() => {
+      findSearchDebounce = null;
+      runSearch({ useFlip });
+    }, 300);
   };
 
   const handleGeolocate = async ({ enableHighAccuracy = false } = {}) => {
@@ -792,7 +884,7 @@ export async function mount(container, ctx) {
     resultsMount?.classList.toggle("sp-find-workspace__list--hidden-mobile", tab !== "list");
     mapColEl?.classList.toggle("sp-find-workspace__map--hidden-mobile", tab !== "map");
     if (tab === "map") {
-      window.requestAnimationFrame(() => mapCtrl?.invalidateSize());
+      window.requestAnimationFrame(() => mapRef.value?.invalidateSize());
     }
   };
 
@@ -845,25 +937,25 @@ export async function mount(container, ctx) {
       });
       if (nowDurWrap) nowDurWrap.hidden = m !== "now";
       if (winInputsWrap) winInputsWrap.hidden = m !== "window";
-      runSearch();
+      scheduleSearch();
     });
   });
 
   container.querySelector("#find-now-duration")?.addEventListener("change", (e) => {
     state.nowDurationMin = Number(e.target.value) || 120;
-    runSearch();
+    scheduleSearch();
   });
   container.querySelector("#find-win-date")?.addEventListener("change", (e) => {
     state.windowDate = e.target.value;
-    runSearch();
+    scheduleSearch();
   });
   container.querySelector("#find-win-start")?.addEventListener("change", (e) => {
     state.windowStart = e.target.value;
-    runSearch();
+    scheduleSearch();
   });
   container.querySelector("#find-win-duration")?.addEventListener("change", (e) => {
     state.windowDurationMin = Number(e.target.value) || 120;
-    runSearch();
+    scheduleSearch();
   });
 
   container.querySelectorAll("[data-find-vtype]").forEach((btn) => {
@@ -874,7 +966,7 @@ export async function mount(container, ctx) {
       container.querySelectorAll("[data-find-vtype]").forEach((b) => {
         b.setAttribute("aria-pressed", b.getAttribute("data-find-vtype") === vt ? "true" : "false");
       });
-      runSearch();
+      scheduleSearch();
     });
   });
 
@@ -886,13 +978,17 @@ export async function mount(container, ctx) {
       container.querySelectorAll("[data-find-radius]").forEach((b) => {
         b.setAttribute("aria-pressed", Number(b.getAttribute("data-find-radius")) === km ? "true" : "false");
       });
-      runSearch();
+      scheduleSearch();
     });
   });
 
+  container.querySelector("#find-max-price")?.addEventListener("input", (e) => {
+    state.maxPrice = e.target.value;
+    scheduleSearch();
+  });
   container.querySelector("#find-max-price")?.addEventListener("change", (e) => {
     state.maxPrice = e.target.value;
-    runSearch();
+    scheduleSearch();
   });
 
   container.querySelectorAll("[data-find-sort]").forEach((btn) => {
@@ -903,7 +999,7 @@ export async function mount(container, ctx) {
       container.querySelectorAll("[data-find-sort]").forEach((b) => {
         b.setAttribute("aria-pressed", b.getAttribute("data-find-sort") === s ? "true" : "false");
       });
-      runSearch({ useFlip: true });
+      scheduleSearch({ useFlip: true });
     });
   });
 
@@ -912,6 +1008,7 @@ export async function mount(container, ctx) {
 
   setMobileTab("list");
   renderLocationBanner();
+  syncWindowToStore();
   if (ctx.store.getState().location) {
     await runSearch();
   } else {
@@ -924,7 +1021,6 @@ export async function mount(container, ctx) {
     () => {
       mounted = false;
       abortSearch();
-      destroyMap();
     },
     { once: true }
   );

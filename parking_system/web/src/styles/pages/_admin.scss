@@ -171,17 +171,61 @@
 }
 
 .sp-maint-card {
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: var(--white);
   padding: var(--sp-4);
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
 
+  &--vacant {
+    border: 2px solid var(--blue);
+    background: var(--white);
+  }
+
+  &--occupied {
+    border: 2px solid var(--blue);
+    background: var(--blue);
+
+    .sp-maint-card__label,
+    .sp-maint-card__feedback,
+    .sp-maint-card__feedback--error,
+    .sp-maint-card__feedback--ok {
+      color: var(--white);
+    }
+
+    .sp-maint-card__meta {
+      color: var(--mist);
+    }
+
+    .sp-chip--occupied {
+      border-color: var(--white);
+    }
+  }
+
+  &--reserved {
+    border: 2px dashed var(--blue);
+    background: var(--soft);
+
+    .sp-maint-card__meta {
+      color: var(--ink);
+    }
+  }
+
   &--maintenance {
-    border-color: var(--maintenance-border);
-    background: var(--surface-2);
+    border: 2px solid var(--slate);
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--mist) 0,
+      var(--mist) 10px,
+      var(--soft) 10px,
+      var(--soft) 14px
+    );
+
+    .sp-maint-card__meta {
+      color: var(--ink);
+    }
   }
 
   &__head {

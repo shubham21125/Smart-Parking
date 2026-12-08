@@ -19,6 +19,7 @@ import { renderPageHeader } from "../ui/pageHeader.js";
 import { renderEmptyState } from "../ui/emptyState.js";
 import { renderSkeleton } from "../ui/skeleton.js";
 import { renderStatusChip } from "../ui/statusChip.js";
+import { renderAlertHead } from "../ui/alert.js";
 import { renderTabs, bindTabs } from "../ui/tabs.js";
 import { renderDataTable, bindDataTableEvents } from "../ui/dataTable.js";
 import { openModal } from "../ui/modal.js";
@@ -54,7 +55,7 @@ const CHART_DEFS = [
   {
     id: "vehicle",
     title: "Vehicle Mix",
-    desc: "Booking share across CAR (black) and BIKE (brand green) vehicles.",
+    desc: "Booking share across CAR (solid blue) and BIKE (hatched mid blue) vehicles.",
     ariaLabel: "Doughnut chart displaying CAR and BIKE booking counts and revenue",
   },
   {
@@ -534,7 +535,7 @@ export async function mount(container, ctx) {
                 ? "sp-maint-card__feedback--ok"
                 : "";
           return html`<article
-            class="sp-maint-card ${slot.is_maintenance ? "sp-maint-card--maintenance" : ""}"
+            class="sp-maint-card sp-maint-card--${String(slot.status || (slot.is_maintenance ? "MAINTENANCE" : "VACANT")).toLowerCase()}"
             data-maint-slot-id="${slot.id}"
           >
             <div class="sp-maint-card__head">
@@ -594,7 +595,7 @@ export async function mount(container, ctx) {
           Live Slots will show <strong>MAINTENANCE</strong> immediately and new reservations on this bay will be blocked (HTTP 409) until restored.
         </p>`,
       footer: html`<button type="button" class="sp-btn sp-btn--sm" id="maint-modal-cancel">Cancel</button>
-        <button type="button" class="sp-btn sp-btn--danger sp-btn--sm" id="maint-modal-confirm">Enable Maintenance</button>`,
+        <button type="button" class="sp-btn sp-btn--ink sp-btn--sm" id="maint-modal-confirm">Enable Maintenance</button>`,
     });
 
     modal.element.querySelector("#maint-modal-cancel")?.addEventListener("click", modal.close);
@@ -1144,6 +1145,7 @@ export async function mount(container, ctx) {
               </div>
               ${row.rejection_reason
                 ? html`<div class="sp-alert sp-alert--error" role="status">
+                    ${renderAlertHead("error")}
                     <div class="sp-alert__detail"><strong>Rejection reason:</strong> ${row.rejection_reason}</div>
                   </div>`
                 : ""}
@@ -1240,7 +1242,7 @@ export async function mount(container, ctx) {
         </div>
       </div>`,
       footer: html`<button type="button" class="sp-btn" data-modal-close>Cancel</button>
-        <button type="button" class="sp-btn sp-btn--danger" id="admin-reject-confirm-btn">Confirm Rejection</button>`,
+        <button type="button" class="sp-btn sp-btn--ink" id="admin-reject-confirm-btn">Confirm Rejection</button>`,
     });
 
     const reasonInput = modal.element.querySelector("#admin-reject-reason");

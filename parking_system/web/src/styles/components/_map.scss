@@ -19,6 +19,7 @@
     position: relative;
     width: 100%;
     height: 100%;
+    min-height: var(--map-height, 256px);
 
     &[hidden] {
       display: none;
@@ -149,17 +150,17 @@
 
     &:hover,
     &--active {
-      background: var(--brand);
-      color: var(--text-on-brand);
-      border-color: var(--brand);
+      background: var(--blue);
+      color: var(--white);
+      border-color: var(--blue);
       transform: translateY(-2px);
     }
 
     &--occupied,
     &--unavailable {
-      border-color: var(--occupied-border);
-      color: var(--occupied-text);
-      background: var(--occupied-soft);
+      border: 1.5px dashed var(--ink);
+      color: var(--ink);
+      background: var(--soft);
     }
   }
 
@@ -169,6 +170,20 @@
     background: var(--surface-2);
     font-family: inherit;
     color: var(--text);
+
+    a:not(.sp-btn) {
+      color: var(--blue);
+    }
+
+    .leaflet-tile-pane {
+      filter: saturate(0.22) contrast(0.95) brightness(1.04);
+    }
+
+    img,
+    .leaflet-tile {
+      max-width: none !important;
+      max-height: none !important;
+    }
   }
 
   .leaflet-bar {
@@ -180,8 +195,8 @@
     a,
     a:hover,
     a:focus-visible {
-      background-color: var(--surface);
-      color: var(--text);
+      background-color: var(--white);
+      color: var(--ink);
       border-bottom-color: var(--border);
       min-width: 36px;
       min-height: 36px;
@@ -195,26 +210,33 @@
     }
 
     a:hover {
-      background-color: var(--surface-2);
-      color: var(--brand);
+      background-color: var(--mist);
+      color: var(--blue);
+    }
+
+    a.leaflet-disabled {
+      background-color: var(--soft);
+      color: var(--disabled-fg);
     }
   }
 
   .leaflet-popup-content-wrapper {
-    background: var(--surface);
-    color: var(--text);
+    background: var(--white);
+    color: var(--ink);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-lift);
   }
 
   .leaflet-popup-tip {
-    background: var(--surface);
+    background: var(--white);
     border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
   }
 
   .leaflet-popup-close-button {
-    color: var(--muted);
+    color: var(--ink);
+    background: transparent;
     min-width: 28px;
     min-height: 28px;
 
@@ -227,7 +249,7 @@
     }
 
     &:hover {
-      color: var(--text);
+      color: var(--blue);
     }
   }
 
@@ -284,14 +306,14 @@
   }
 
   .leaflet-control-attribution {
-    background: var(--surface);
-    color: var(--muted);
+    background: var(--white);
+    color: var(--ink);
     border-top: 1px solid var(--border);
     border-left: 1px solid var(--border);
     font-size: 0.7rem;
 
     a {
-      color: var(--text);
+      color: var(--blue);
       text-decoration: underline;
     }
   }

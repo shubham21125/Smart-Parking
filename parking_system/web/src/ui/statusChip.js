@@ -19,6 +19,7 @@ const KNOWN_STATUSES = new Set([
   "rejected",
   "paused",
   "unavailable",
+  "negotiable",
   "car",
   "bike",
   "both",
@@ -45,6 +46,8 @@ const CHIP_ICON = {
   failed: "x",
   cancelled: "x",
   rejected: "x",
+  unavailable: "x",
+  negotiable: "tag",
 };
 
 export function renderStatusChip(status) {

@@ -31,16 +31,32 @@
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-ctrl);
-  border: 1px solid var(--border);
-  border-left-width: 4px;
-  background: var(--surface);
-  color: var(--text);
+  border: 1px solid var(--soft);
+  border-left-width: 6px;
+  background: var(--white);
+  color: var(--ink);
   box-shadow: var(--shadow-lift);
 
-  &--info { border-left-color: var(--info); }
-  &--success { border-left-color: var(--vacant); }
-  &--warning { border-left-color: var(--reserved); }
-  &--error { border-left-color: var(--occupied); }
+  &--info { border-left-color: var(--alert-info-bar); }
+  &--success { border-left-color: var(--alert-success-bar); }
+  &--warning { border-left-color: var(--alert-warning-bar); }
+  &--error { border-left-color: var(--alert-error-bar); }
+
+  &__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--ink);
+
+    .sp-toast--success & { color: var(--blue); }
+  }
+
+  &__prefix {
+    font-weight: 800;
+    color: var(--ink);
+  }
 
   &__body {
     flex: 1;

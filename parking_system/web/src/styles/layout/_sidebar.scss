@@ -11,11 +11,19 @@
   z-index: f.z(sidebar);
   display: flex;
   flex-direction: column;
-  background: var(--ink);
-  color: var(--ink-text);
+  background: var(--blue);
+  color: var(--white);
   border-right: 1px solid var(--ink-border);
   padding: var(--sp-4) var(--sp-3);
   transition: width 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  .sp-brand-logo__tile {
+    fill: var(--white);
+  }
+
+  .sp-brand-logo__glyph {
+    fill: var(--blue);
+  }
 
   .sp-shell--collapsed & {
     width: var(--sidebar-collapsed-width);
@@ -52,6 +60,12 @@
     gap: var(--sp-3);
     min-width: 0;
     min-height: 44px;
+    color: var(--white);
+    text-decoration: none;
+
+    &:focus-visible {
+      @include m.focus-ring-light;
+    }
   }
 
   &__brand-text {
@@ -74,7 +88,7 @@
     font-size: 1.05rem;
     font-weight: 700;
     letter-spacing: -0.02em;
-    color: var(--ink-text);
+    color: var(--white);
   }
 
   &__brand-tag {
@@ -82,7 +96,7 @@
     font-size: 0.54rem;
     font-weight: 600;
     letter-spacing: 0.03em;
-    color: var(--ink-muted);
+    color: var(--mist);
     text-transform: uppercase;
     white-space: nowrap;
   }
@@ -92,8 +106,8 @@
     height: 44px;
     border-radius: var(--radius-ctrl);
     border: 1px solid var(--ink-border);
-    background: var(--ink-surface);
-    color: var(--ink-muted);
+    background: var(--ink);
+    color: var(--white);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -101,9 +115,13 @@
     flex-shrink: 0;
 
     &:hover {
-      color: var(--ink-text);
-      border-color: var(--brand-bright);
-      background: var(--ink-hover);
+      color: var(--blue);
+      border-color: var(--white);
+      background: var(--white);
+    }
+
+    &:focus-visible {
+      @include m.focus-ring-light;
     }
 
     @include m.mobile {
@@ -126,31 +144,35 @@
     gap: var(--sp-3);
     min-height: 44px;
     padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-ctrl);
-    color: var(--ink-muted);
+    border-radius: var(--radius-chip);
+    color: var(--white);
+    text-decoration: none;
     font-weight: 500;
     transition: transform 160ms ease, background-color 160ms ease, color 160ms ease;
 
     &:hover {
-      background: var(--ink-hover);
-      color: var(--ink-text);
+      background: var(--ink);
+      color: var(--white);
       transform: translateX(3px);
     }
 
-    &--active {
-      background: var(--ink-active-bg);
-      color: var(--ink-text);
-      font-weight: 600;
+    &:focus-visible {
+      @include m.focus-ring-light;
+    }
 
-      &::before {
-        content: "";
-        position: absolute;
-        left: 0;
-        top: 8px;
-        bottom: 8px;
-        width: 3px;
-        border-radius: 0 3px 3px 0;
-        background: var(--brand-bright);
+    &--active {
+      background: var(--white);
+      color: var(--blue);
+      font-weight: 700;
+
+      &:hover {
+        background: var(--white);
+        color: var(--blue);
+      }
+
+      .sp-nav-badge {
+        background: var(--blue);
+        color: var(--white);
       }
     }
 
@@ -199,9 +221,10 @@
 
   &__user-card {
     padding: var(--sp-3);
-    background: var(--ink-surface);
+    background: var(--ink);
     border: 1px solid var(--ink-border);
     border-radius: var(--radius-ctrl);
+    color: var(--white);
 
     .sp-shell--collapsed & {
       display: none;
@@ -219,12 +242,18 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-2);
+
+    .sp-chip {
+      background: var(--blue);
+      border-color: var(--soft);
+      color: var(--white);
+    }
   }
 
   &__user-name {
     font-size: 0.88rem;
     font-weight: 600;
-    color: var(--ink-text);
+    color: var(--white);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -234,7 +263,7 @@
     margin-top: var(--sp-1);
     font-family: var(--font-mono);
     font-size: 0.74rem;
-    color: var(--ink-muted);
+    color: var(--mist);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -268,9 +297,10 @@
     z-index: f.z(sidebar);
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    background: var(--ink);
+    gap: 2px;
+    background: var(--blue);
     border-top: 1px solid var(--ink-border);
-    padding: 0 var(--sp-1) env(safe-area-inset-bottom, 0px);
+    padding: 4px var(--sp-1) calc(4px + env(safe-area-inset-bottom, 0px));
   }
 
   &__item {
@@ -283,15 +313,36 @@
     min-height: 44px;
     font-size: 0.68rem;
     font-weight: 500;
-    color: var(--ink-muted);
-    border-radius: var(--radius-ctrl);
+    color: var(--white);
+    text-decoration: none;
+    border-radius: var(--radius-chip);
     border: none;
     background: transparent;
     cursor: pointer;
 
+    &:hover {
+      background: var(--ink);
+      color: var(--white);
+    }
+
+    &:focus-visible {
+      @include m.focus-ring-light;
+    }
+
     &--active {
-      color: var(--brand-bright);
-      font-weight: 600;
+      background: var(--white);
+      color: var(--blue);
+      font-weight: 700;
+
+      &:hover {
+        background: var(--white);
+        color: var(--blue);
+      }
+
+      .sp-nav-badge {
+        background: var(--blue);
+        color: var(--white);
+      }
     }
   }
 
@@ -315,8 +366,8 @@
   font-size: 0.66rem;
   font-weight: 700;
   line-height: 1;
-  background: var(--brand);
-  color: var(--text-on-brand);
+  background: var(--white);
+  color: var(--blue);
 
   &[hidden] {
     display: none;
@@ -347,8 +398,8 @@
   }
 
   &--urgent {
-    background: var(--occupied);
-    color: var(--text-on-brand);
+    background: var(--ink);
+    color: var(--white);
   }
 }
 

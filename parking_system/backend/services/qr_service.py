@@ -18,6 +18,7 @@ import qrcode
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, selectinload
 
+import backend.database as database_mod
 from backend.config import settings
 from backend.models import (
     Booking,
@@ -112,8 +113,10 @@ def _log_attempt(
     result: GateResult,
     reason: str,
     timestamp: datetime,
+    *,
+    commit: bool = True,
 ) -> GateLog:
-    """Persist a GateLog row immediately so even denied HTTP 4xx attempts are audited."""
+    """Persist a GateLog row so even denied HTTP 4xx attempts are audited."""
     entry = GateLog(
         timestamp=timestamp,
         direction=direction,
@@ -121,9 +124,14 @@ def _log_attempt(
         result=result,
         reason=reason,
     )
-    db.add(entry)
-    db.commit()
-    db.refresh(entry)
+    if commit:
+        with database_mod.begin_immediate(db):
+            db.add(entry)
+            db.flush()
+        db.refresh(entry)
+    else:
+        db.add(entry)
+        db.flush()
     return entry
 
 
@@ -133,117 +141,102 @@ def process_gate_entry(
     now: datetime | None = None,
 ) -> tuple[Booking, GateLog]:
     """
-    Validate an entry QR token per spec §7.3, update booking -> ACTIVE on success,
-    and log every GRANTED or DENIED attempt to gate_logs.
+    Validate an entry QR token per spec §7.3 under BEGIN IMMEDIATE, update
+    booking -> ACTIVE on success, and log every GRANTED or DENIED attempt to gate_logs.
     """
     ref = now or datetime.now(timezone.utc)
     if ref.tzinfo is None or ref.utcoffset() is None:
         raise ValueError("now must be timezone-aware.")
     ref = ref.astimezone(timezone.utc)
 
-    def _deny(http_code: int, reason: str, booking_id: int | None = None) -> None:
-        _log_attempt(db, GateDirection.ENTRY, booking_id, GateResult.DENIED, reason, ref)
-        raise HTTPException(status_code=http_code, detail=reason)
-
-    # 1. Verify QR JWT signature, expiry, and claims
+    # 1. Verify QR JWT signature, expiry, and claims (CPU-only before acquiring lock)
     payload, err_code, err_reason = decode_qr_token(qr_token)
     if payload is None:
-        _deny(err_code or status.HTTP_401_UNAUTHORIZED, err_reason or "Invalid QR token.")
-        raise AssertionError("unreachable")  # pragma: no cover
+        reason = err_reason or "Invalid QR token."
+        _log_attempt(db, GateDirection.ENTRY, None, GateResult.DENIED, reason, ref, commit=True)
+        raise HTTPException(
+            status_code=err_code or status.HTTP_401_UNAUTHORIZED,
+            detail=reason,
+        )
 
     bid = int(payload["bid"])
     token_vehicle = str(payload["vehicle"]).strip().upper()
 
-    # 2. Load booking
-    booking = (
-        db.query(Booking)
-        .options(selectinload(Booking.slot))
-        .filter(Booking.id == bid)
-        .first()
-    )
-    if booking is None:
-        _deny(status.HTTP_404_NOT_FOUND, f"Booking #{bid} not found.")
-        raise AssertionError("unreachable")  # pragma: no cover
+    deny_code: int | None = None
+    deny_reason: str | None = None
+    booking: Booking | None = None
+    log_row: GateLog | None = None
 
-    # 3. Verify vehicle matches booking
-    if token_vehicle != booking.vehicle_number.upper():
-        _deny(
-            status.HTTP_403_FORBIDDEN,
-            "QR vehicle number does not match booking.",
-            booking_id=booking.id,
+    with database_mod.begin_immediate(db):
+        booking = (
+            db.query(Booking)
+            .options(selectinload(Booking.slot))
+            .filter(Booking.id == bid)
+            .first()
         )
+        if booking is None:
+            deny_code = status.HTTP_404_NOT_FOUND
+            deny_reason = f"Booking #{bid} not found."
+            _log_attempt(db, GateDirection.ENTRY, None, GateResult.DENIED, deny_reason, ref, commit=False)
+        elif token_vehicle != booking.vehicle_number.upper():
+            deny_code = status.HTTP_403_FORBIDDEN
+            deny_reason = "QR vehicle number does not match booking."
+            _log_attempt(db, GateDirection.ENTRY, booking.id, GateResult.DENIED, deny_reason, ref, commit=False)
+        elif booking.status == BookingStatus.ACTIVE:
+            deny_code = status.HTTP_409_CONFLICT
+            deny_reason = "Entry QR already used: vehicle is already inside (booking is ACTIVE)."
+            _log_attempt(db, GateDirection.ENTRY, booking.id, GateResult.DENIED, deny_reason, ref, commit=False)
+        elif booking.status == BookingStatus.CANCELLED:
+            deny_code = status.HTTP_409_CONFLICT
+            deny_reason = "Booking has been cancelled (status: CANCELLED)."
+            _log_attempt(db, GateDirection.ENTRY, booking.id, GateResult.DENIED, deny_reason, ref, commit=False)
+        elif booking.status == BookingStatus.COMPLETED:
+            deny_code = status.HTTP_409_CONFLICT
+            deny_reason = "Booking is already completed (status: COMPLETED)."
+            _log_attempt(db, GateDirection.ENTRY, booking.id, GateResult.DENIED, deny_reason, ref, commit=False)
+        elif booking.status == BookingStatus.EXPIRED:
+            deny_code = status.HTTP_409_CONFLICT
+            deny_reason = "Booking has expired (status: EXPIRED)."
+            _log_attempt(db, GateDirection.ENTRY, booking.id, GateResult.DENIED, deny_reason, ref, commit=False)
+        elif booking.status != BookingStatus.RESERVED:
+            deny_code = status.HTTP_409_CONFLICT
+            deny_reason = f"Entry denied for booking status {booking.status.value}."
+            _log_attempt(db, GateDirection.ENTRY, booking.id, GateResult.DENIED, deny_reason, ref, commit=False)
+        else:
+            earliest = booking.start_time - _EARLY_WINDOW
+            latest = booking.start_time + _GRACE_WINDOW
+            if ref < earliest:
+                deny_code = status.HTTP_403_FORBIDDEN
+                deny_reason = (
+                    f"Too early for entry: gate opens at "
+                    f"{earliest.strftime('%Y-%m-%d %H:%M UTC')} (10 min before start_time)."
+                )
+                _log_attempt(db, GateDirection.ENTRY, booking.id, GateResult.DENIED, deny_reason, ref, commit=False)
+            elif ref > latest:
+                booking.status = BookingStatus.EXPIRED
+                deny_code = status.HTTP_403_FORBIDDEN
+                deny_reason = (
+                    "Entry grace window (+15 min after start_time) has elapsed; "
+                    "booking marked EXPIRED."
+                )
+                _log_attempt(db, GateDirection.ENTRY, booking.id, GateResult.DENIED, deny_reason, ref, commit=False)
+            else:
+                booking.status = BookingStatus.ACTIVE
+                booking.entry_time = ref
+                log_row = _log_attempt(
+                    db,
+                    GateDirection.ENTRY,
+                    booking.id,
+                    GateResult.GRANTED,
+                    f"Entry granted for {booking.vehicle_number} at slot {booking.slot.label}.",
+                    ref,
+                    commit=False,
+                )
 
-    # 4. Check booking status (distinguish reuse vs cancelled/completed/expired)
-    if booking.status == BookingStatus.ACTIVE:
-        _deny(
-            status.HTTP_409_CONFLICT,
-            "Entry QR already used: vehicle is already inside (booking is ACTIVE).",
-            booking_id=booking.id,
-        )
+    if deny_code is not None:
+        raise HTTPException(status_code=deny_code, detail=deny_reason)
 
-    if booking.status == BookingStatus.CANCELLED:
-        _deny(
-            status.HTTP_409_CONFLICT,
-            "Booking has been cancelled (status: CANCELLED).",
-            booking_id=booking.id,
-        )
-
-    if booking.status == BookingStatus.COMPLETED:
-        _deny(
-            status.HTTP_409_CONFLICT,
-            "Booking is already completed (status: COMPLETED).",
-            booking_id=booking.id,
-        )
-
-    if booking.status == BookingStatus.EXPIRED:
-        _deny(
-            status.HTTP_409_CONFLICT,
-            "Booking has expired (status: EXPIRED).",
-            booking_id=booking.id,
-        )
-
-    if booking.status != BookingStatus.RESERVED:
-        _deny(
-            status.HTTP_409_CONFLICT,
-            f"Entry denied for booking status {booking.status.value}.",
-            booking_id=booking.id,
-        )
-
-    # 5. Enforce entry window [start_time - 10 min, start_time + 15 min]
-    earliest = booking.start_time - _EARLY_WINDOW
-    latest = booking.start_time + _GRACE_WINDOW
-
-    if ref < earliest:
-        _deny(
-            status.HTTP_403_FORBIDDEN,
-            (
-                f"Too early for entry: gate opens at "
-                f"{earliest.strftime('%Y-%m-%d %H:%M UTC')} (10 min before start_time)."
-            ),
-            booking_id=booking.id,
-        )
-
-    if ref > latest:
-        booking.status = BookingStatus.EXPIRED
-        db.commit()
-        _deny(
-            status.HTTP_403_FORBIDDEN,
-            "Entry grace window (+15 min after start_time) has elapsed; booking marked EXPIRED.",
-            booking_id=booking.id,
-        )
-
-    # 6. Grant entry: transition booking to ACTIVE and log GRANTED
-    booking.status = BookingStatus.ACTIVE
-    booking.entry_time = ref
-    log_row = GateLog(
-        timestamp=ref,
-        direction=GateDirection.ENTRY,
-        booking_id=booking.id,
-        result=GateResult.GRANTED,
-        reason=f"Entry granted for {booking.vehicle_number} at slot {booking.slot.label}.",
-    )
-    db.add(log_row)
-    db.commit()
+    assert booking is not None and log_row is not None
     db.refresh(booking)
     db.refresh(log_row)
     return booking, log_row

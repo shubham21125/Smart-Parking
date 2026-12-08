@@ -1,6 +1,7 @@
 import { html } from "../utils/escape.js";
 import { setSafeHtml } from "../utils/dom.js";
 import { iconSvg } from "./icons.js";
+import { getAlertToneMeta } from "./alert.js";
 import { animateToastIn, animateToastOut } from "../animations/toast.js";
 
 export function mountToastRegion(regionEl, store) {
@@ -29,12 +30,18 @@ export function mountToastRegion(regionEl, store) {
     for (const toast of state.toasts) {
       if (rendered.has(toast.id)) continue;
       const el = document.createElement("div");
-      el.className = `sp-toast sp-toast--${toast.tone || "info"}`;
+      const tone = toast.tone || "info";
+      const meta = getAlertToneMeta(tone);
+      el.className = `sp-toast sp-toast--${tone}`;
       el.setAttribute("role", toast.tone === "error" ? "alert" : "status");
       setSafeHtml(
         el,
-        html`<div class="sp-toast__body">
-            ${toast.title ? html`<div class="sp-toast__title">${toast.title}</div>` : ""}
+        html`<div class="sp-toast__icon" aria-hidden="true">${iconSvg(meta.icon, { size: 18 })}</div>
+          <div class="sp-toast__body">
+            <div class="sp-toast__title">
+              <span class="sp-toast__prefix">${meta.prefix}</span>
+              ${toast.title ? html` <span>${toast.title}</span>` : ""}
+            </div>
             <div class="sp-toast__msg">${toast.message}</div>
           </div>
           <button type="button" class="sp-toast__close" aria-label="Dismiss notification">

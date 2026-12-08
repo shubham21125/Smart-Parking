@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, selectinload
 
+import backend.database as database_mod
 from backend.config import settings
 from backend.models import (
     AvailabilityBlock,
@@ -25,6 +26,8 @@ from backend.models import (
     ListingType,
     Negotiation,
     NegotiationStatus,
+    Payment,
+    PaymentStatus,
     Slot,
     User,
     UserRole,
@@ -43,8 +46,14 @@ from backend.schemas import (
     ListingOwnerOut,
     ListingPublicAvailabilityOut,
     ListingPublicOut,
+    ListingQuoteIn,
+    ListingQuoteOut,
     ListingSlotOut,
     ListingUpdateIn,
+    OwnerDailyEarningOut,
+    OwnerEarningsOut,
+    OwnerListingBookingOut,
+    OwnerListingEarningOut,
     QuickSellIn,
     TimeSpanOut,
 )
@@ -59,9 +68,20 @@ from backend.services.availability import (
     validate_dated_windows,
     validate_min_max_booking_minutes,
     validate_weekly_rules,
+    window_fits_availability,
 )
-from backend.services.booking import natural_slot_key
-from backend.services.fee_engine import effective_listing_hourly_rate
+from backend.services.booking import (
+    _vehicle_allowed,
+    list_free_slots_for_listing,
+    natural_slot_key,
+    scaled_daily_cap_for_booking,
+)
+from backend.services.fee_engine import (
+    build_marketplace_fee_rules,
+    calculate_fee,
+    effective_listing_hourly_rate,
+    load_fee_rules,
+)
 from backend.services.slot_status import get_slot_status
 
 
@@ -329,8 +349,9 @@ def create_listing(
             detail="daily_cap cannot be lower than hourly price_per_hour.",
         )
 
+    owner_id = int(user.id)
     listing = Listing(
-        owner_id=user.id,
+        owner_id=owner_id,
         type=ListingType.PRIVATE,
         title=payload.title,
         description=payload.description.strip(),
@@ -357,42 +378,42 @@ def create_listing(
         max_booking_minutes=max_m,
         created_at=ref,
     )
-    db.add(listing)
-    db.flush()
+    with database_mod.begin_immediate(db):
+        db.add(listing)
+        db.flush()
 
-    for idx in range(1, payload.capacity + 1):
-        db.add(
-            Slot(
-                listing_id=listing.id,
-                label=f"P{idx}",
-                zone="PVT",
-                roi_json=None,
-                is_maintenance=False,
-                cv_occupied=False,
+        for idx in range(1, payload.capacity + 1):
+            db.add(
+                Slot(
+                    listing_id=listing.id,
+                    label=f"P{idx}",
+                    zone="PVT",
+                    roi_json=None,
+                    is_maintenance=False,
+                    cv_occupied=False,
+                )
             )
-        )
 
-    for wd, st_s, en_s in rules_norm:
-        db.add(
-            AvailabilityRule(
-                listing_id=listing.id,
-                weekday=wd,
-                start_time=st_s,
-                end_time=en_s,
+        for wd, st_s, en_s in rules_norm:
+            db.add(
+                AvailabilityRule(
+                    listing_id=listing.id,
+                    weekday=wd,
+                    start_time=st_s,
+                    end_time=en_s,
+                )
             )
-        )
 
-    for ws, we, note in windows_norm:
-        db.add(
-            AvailabilityWindow(
-                listing_id=listing.id,
-                start_utc=ws,
-                end_utc=we,
-                note=note,
+        for ws, we, note in windows_norm:
+            db.add(
+                AvailabilityWindow(
+                    listing_id=listing.id,
+                    start_utc=ws,
+                    end_utc=we,
+                    note=note,
+                )
             )
-        )
 
-    db.commit()
     loaded = get_listing_or_404(db, listing.id)
     return to_listing_owner_out(loaded, ref)
 
@@ -414,6 +435,17 @@ def list_my_listings(db: Session, user: User, now: datetime | None = None) -> li
     return [to_listing_owner_out(item, ref) for item in rows]
 
 
+def _assert_owned_listing_in_tx(db: Session, listing_id: int, owner_id: int) -> Listing:
+    """Re-read listing with schedule inside BEGIN IMMEDIATE and enforce ownership."""
+    listing = get_listing_or_404(db, listing_id)
+    if listing.owner_id != owner_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not own this listing.",
+        )
+    return listing
+
+
 def update_listing(
     db: Session,
     user: User,
@@ -422,104 +454,109 @@ def update_listing(
     now: datetime | None = None,
 ) -> ListingOwnerOut:
     ref = _now_utc(now)
-    listing = get_owned_listing(db, listing_id, user)
-    if listing.type == ListingType.MANAGED_LOT:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Managed lot configuration is controlled by system administration.",
+    owner_id = int(user.id)
+    tz_override = _get_zone(payload.tz).key if payload.tz is not None else None
+
+    db.expire_all()
+    with database_mod.begin_immediate(db):
+        listing = _assert_owned_listing_in_tx(db, listing_id, owner_id)
+        if listing.type == ListingType.MANAGED_LOT:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Managed lot configuration is controlled by system administration.",
+            )
+
+        if payload.title is not None:
+            listing.title = payload.title.strip()
+        if payload.description is not None:
+            listing.description = payload.description.strip()
+        if payload.locality is not None:
+            listing.locality = payload.locality.strip()
+        if payload.city is not None:
+            listing.city = payload.city.strip()
+        if payload.address_private is not None:
+            listing.address_private = payload.address_private.strip()
+        if payload.lat is not None:
+            listing.lat = float(payload.lat)
+        if payload.lng is not None:
+            listing.lng = float(payload.lng)
+        if tz_override is not None:
+            listing.tz = tz_override
+
+        new_vtypes = payload.vehicle_types if payload.vehicle_types is not None else listing.vehicle_types
+        new_price = payload.price_per_hour if payload.price_per_hour is not None else listing.price_per_hour
+        new_bike_price = (
+            payload.bike_price_per_hour
+            if "bike_price_per_hour" in payload.model_fields_set
+            else listing.bike_price_per_hour
+        )
+        new_daily_cap = (
+            payload.daily_cap if "daily_cap" in payload.model_fields_set else listing.daily_cap
+        )
+        if new_daily_cap is not None and new_daily_cap < new_price:
+            raise HTTPException(
+                status_code=422,
+                detail="daily_cap cannot be lower than hourly price_per_hour.",
+            )
+
+        new_neg = payload.negotiable if payload.negotiable is not None else listing.negotiable
+        raw_auto = (
+            payload.auto_accept_price_per_hour
+            if "auto_accept_price_per_hour" in payload.model_fields_set
+            else (listing.auto_accept_price_per_hour if new_neg else None)
+        )
+        validated_auto = _validate_auto_accept(
+            negotiable=new_neg,
+            auto_accept=raw_auto,
+            price_per_hour=new_price,
+            bike_price_per_hour=new_bike_price,
+            vehicle_types=new_vtypes,
         )
 
-    if payload.title is not None:
-        listing.title = payload.title.strip()
-    if payload.description is not None:
-        listing.description = payload.description.strip()
-    if payload.locality is not None:
-        listing.locality = payload.locality.strip()
-    if payload.city is not None:
-        listing.city = payload.city.strip()
-    if payload.address_private is not None:
-        listing.address_private = payload.address_private.strip()
-    if payload.lat is not None:
-        listing.lat = float(payload.lat)
-    if payload.lng is not None:
-        listing.lng = float(payload.lng)
-    if payload.tz is not None:
-        listing.tz = _get_zone(payload.tz).key
+        listing.vehicle_types = new_vtypes
+        listing.price_per_hour = new_price
+        listing.bike_price_per_hour = new_bike_price
+        listing.daily_cap = new_daily_cap
+        listing.negotiable = new_neg
+        listing.auto_accept_price_per_hour = validated_auto
 
-    new_vtypes = payload.vehicle_types if payload.vehicle_types is not None else listing.vehicle_types
-    new_price = payload.price_per_hour if payload.price_per_hour is not None else listing.price_per_hour
-    new_bike_price = (
-        payload.bike_price_per_hour
-        if "bike_price_per_hour" in payload.model_fields_set
-        else listing.bike_price_per_hour
-    )
-    new_daily_cap = (
-        payload.daily_cap if "daily_cap" in payload.model_fields_set else listing.daily_cap
-    )
-    if new_daily_cap is not None and new_daily_cap < new_price:
-        raise HTTPException(
-            status_code=422,
-            detail="daily_cap cannot be lower than hourly price_per_hour.",
-        )
-
-    new_neg = payload.negotiable if payload.negotiable is not None else listing.negotiable
-    raw_auto = (
-        payload.auto_accept_price_per_hour
-        if "auto_accept_price_per_hour" in payload.model_fields_set
-        else (listing.auto_accept_price_per_hour if new_neg else None)
-    )
-    validated_auto = _validate_auto_accept(
-        negotiable=new_neg,
-        auto_accept=raw_auto,
-        price_per_hour=new_price,
-        bike_price_per_hour=new_bike_price,
-        vehicle_types=new_vtypes,
-    )
-
-    listing.vehicle_types = new_vtypes
-    listing.price_per_hour = new_price
-    listing.bike_price_per_hour = new_bike_price
-    listing.daily_cap = new_daily_cap
-    listing.negotiable = new_neg
-    listing.auto_accept_price_per_hour = validated_auto
-
-    if payload.capacity is not None and payload.capacity != listing.capacity:
-        existing_slots = sorted(listing.slots, key=natural_slot_key)
-        if payload.capacity > listing.capacity:
-            for idx in range(listing.capacity + 1, payload.capacity + 1):
-                db.add(
-                    Slot(
-                        listing_id=listing.id,
-                        label=f"P{idx}",
-                        zone="PVT",
-                        roi_json=None,
-                        is_maintenance=False,
-                        cv_occupied=False,
+        if payload.capacity is not None and payload.capacity != listing.capacity:
+            existing_slots = sorted(listing.slots, key=natural_slot_key)
+            if payload.capacity > listing.capacity:
+                for idx in range(listing.capacity + 1, payload.capacity + 1):
+                    db.add(
+                        Slot(
+                            listing_id=listing.id,
+                            label=f"P{idx}",
+                            zone="PVT",
+                            roi_json=None,
+                            is_maintenance=False,
+                            cv_occupied=False,
+                        )
                     )
-                )
-        else:
-            slots_to_remove = existing_slots[payload.capacity:]
-            for s in slots_to_remove:
-                has_any_booking = (
-                    db.query(Booking.id).filter(Booking.slot_id == s.id).first() is not None
-                )
-                if has_any_booking:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail=(
-                            f"Cannot reduce capacity: slot {s.label} has existing booking records."
-                        ),
+            else:
+                slots_to_remove = existing_slots[payload.capacity:]
+                for s in slots_to_remove:
+                    has_any_booking = (
+                        db.query(Booking.id).filter(Booking.slot_id == s.id).first() is not None
                     )
-                db.delete(s)
-        listing.capacity = payload.capacity
+                    if has_any_booking:
+                        raise HTTPException(
+                            status_code=status.HTTP_409_CONFLICT,
+                            detail=(
+                                f"Cannot reduce capacity: slot {s.label} has existing booking records."
+                            ),
+                        )
+                    db.delete(s)
+            listing.capacity = payload.capacity
 
-    # If a rejected listing is edited by its owner, return it to PENDING review queue
-    if listing.status == ListingStatus.REJECTED:
-        listing.status = ListingStatus.PENDING
-        listing.rejection_reason = None
+        # If a rejected listing is edited by its owner, return it to PENDING review queue
+        if listing.status == ListingStatus.REJECTED:
+            listing.status = ListingStatus.PENDING
+            listing.rejection_reason = None
 
-    db.commit()
-    return to_listing_owner_out(get_listing_or_404(db, listing.id), ref)
+    db.expire_all()
+    return to_listing_owner_out(get_listing_or_404(db, listing_id), ref)
 
 
 def set_listing_paused(
@@ -530,86 +567,98 @@ def set_listing_paused(
     now: datetime | None = None,
 ) -> ListingOwnerOut:
     ref = _now_utc(now)
-    listing = get_owned_listing(db, listing_id, user)
-    if listing.type == ListingType.MANAGED_LOT:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Managed lot cannot be paused via host controls.",
-        )
+    owner_id = int(user.id)
 
-    # Guard against bypassing admin moderation: only approved listings may toggle PAUSED <-> APPROVED.
-    if listing.status in (ListingStatus.PENDING, ListingStatus.REJECTED) or listing.approved_at is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "Only admin-approved listings can be paused or resumed "
-                f"(current status: {listing.status.value})."
-            ),
-        )
+    db.expire_all()
+    with database_mod.begin_immediate(db):
+        listing = _assert_owned_listing_in_tx(db, listing_id, owner_id)
+        if listing.type == ListingType.MANAGED_LOT:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Managed lot cannot be paused via host controls.",
+            )
 
-    listing.status = ListingStatus.PAUSED if paused else ListingStatus.APPROVED
-    db.commit()
-    return to_listing_owner_out(get_listing_or_404(db, listing.id), ref)
+        # Guard against bypassing admin moderation: only approved listings may toggle PAUSED <-> APPROVED.
+        if listing.status in (ListingStatus.PENDING, ListingStatus.REJECTED) or listing.approved_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Only admin-approved listings can be paused or resumed "
+                    f"(current status: {listing.status.value})."
+                ),
+            )
+
+        listing.status = ListingStatus.PAUSED if paused else ListingStatus.APPROVED
+
+    db.expire_all()
+    return to_listing_owner_out(get_listing_or_404(db, listing_id), ref)
 
 
 def delete_or_archive_listing(db: Session, user: User, listing_id: int) -> ListingDeleteResultOut:
-    listing = get_owned_listing(db, listing_id, user)
-    if listing.type == ListingType.MANAGED_LOT:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Managed lot cannot be deleted.",
-        )
+    owner_id = int(user.id)
+    archived = False
 
-    active_booking = (
-        db.query(Booking.id)
-        .filter(
-            Booking.listing_id == listing.id,
-            Booking.status.in_([BookingStatus.RESERVED, BookingStatus.ACTIVE]),
-        )
-        .first()
-    )
-    if active_booking is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot remove listing while active or reserved bookings exist.",
-        )
-
-    open_neg = (
-        db.query(Negotiation.id)
-        .filter(
-            Negotiation.listing_id == listing.id,
-            Negotiation.status == NegotiationStatus.OPEN,
-        )
-        .first()
-    )
-    if open_neg is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot remove listing while open negotiations exist.",
-        )
-
-    has_history = (
-        db.query(Booking.id).filter(Booking.listing_id == listing.id).first() is not None
-        or db.query(Negotiation.id).filter(Negotiation.listing_id == listing.id).first() is not None
-    )
-    if has_history:
-        if listing.approved_at is None:
+    db.expire_all()
+    with database_mod.begin_immediate(db):
+        listing = _assert_owned_listing_in_tx(db, listing_id, owner_id)
+        if listing.type == ListingType.MANAGED_LOT:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Listing has negotiation/booking history and cannot be deleted.",
+                detail="Managed lot cannot be deleted.",
             )
-        listing.status = ListingStatus.PAUSED
-        db.commit()
+
+        active_booking = (
+            db.query(Booking.id)
+            .filter(
+                Booking.listing_id == listing.id,
+                Booking.status.in_([BookingStatus.RESERVED, BookingStatus.ACTIVE]),
+            )
+            .first()
+        )
+        if active_booking is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot remove listing while active or reserved bookings exist.",
+            )
+
+        open_neg = (
+            db.query(Negotiation.id)
+            .filter(
+                Negotiation.listing_id == listing.id,
+                Negotiation.status == NegotiationStatus.OPEN,
+            )
+            .first()
+        )
+        if open_neg is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot remove listing while open negotiations exist.",
+            )
+
+        has_history = (
+            db.query(Booking.id).filter(Booking.listing_id == listing.id).first() is not None
+            or db.query(Negotiation.id).filter(Negotiation.listing_id == listing.id).first() is not None
+        )
+        if has_history:
+            if listing.approved_at is None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Listing has negotiation/booking history and cannot be deleted.",
+                )
+            listing.status = ListingStatus.PAUSED
+            archived = True
+        else:
+            db.delete(listing)
+
+    if archived:
         return ListingDeleteResultOut(
-            listing_id=listing.id,
+            listing_id=listing_id,
             deleted=False,
             paused=True,
             status=ListingStatus.PAUSED,
             detail="Listing has historical activity and was paused instead of permanently deleted.",
         )
 
-    db.delete(listing)
-    db.commit()
     return ListingDeleteResultOut(
         listing_id=listing_id,
         deleted=True,
@@ -627,21 +676,7 @@ def update_listing_availability(
     now: datetime | None = None,
 ) -> ListingAvailabilityConfigOut:
     ref = _now_utc(now)
-    listing = get_owned_listing(db, listing_id, user)
-    if listing.type == ListingType.MANAGED_LOT:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Managed lot always operates 24/7.",
-        )
-
-    avail_from = payload.available_from_utc or listing.available_from_utc
-    avail_until = payload.available_until_utc
-    if avail_until is not None and avail_until <= avail_from:
-        raise HTTPException(
-            status_code=422,
-            detail="available_until_utc must be after available_from_utc.",
-        )
-
+    owner_id = int(user.id)
     min_m, max_m = validate_min_max_booking_minutes(
         payload.min_booking_minutes, payload.max_booking_minutes
     )
@@ -656,39 +691,53 @@ def update_listing_availability(
         else []
     )
 
-    listing.availability_mode = payload.availability_mode
-    listing.available_from_utc = avail_from
-    listing.available_until_utc = avail_until
-    listing.min_booking_minutes = min_m
-    listing.max_booking_minutes = max_m
-
-    db.query(AvailabilityRule).filter(AvailabilityRule.listing_id == listing.id).delete()
-    # Replace active/future windows cleanly while preserving historical audit if desired,
-    # or atomically replace configured dated windows per Amendment A §A4.
-    db.query(AvailabilityWindow).filter(AvailabilityWindow.listing_id == listing.id).delete()
-
-    for wd, st_s, en_s in rules_norm:
-        db.add(
-            AvailabilityRule(
-                listing_id=listing.id,
-                weekday=wd,
-                start_time=st_s,
-                end_time=en_s,
-            )
-        )
-    for ws, we, note in windows_norm:
-        db.add(
-            AvailabilityWindow(
-                listing_id=listing.id,
-                start_utc=ws,
-                end_utc=we,
-                note=note,
-            )
-        )
-
-    db.commit()
     db.expire_all()
-    refreshed = get_listing_or_404(db, listing.id)
+    with database_mod.begin_immediate(db):
+        listing = _assert_owned_listing_in_tx(db, listing_id, owner_id)
+        if listing.type == ListingType.MANAGED_LOT:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Managed lot always operates 24/7.",
+            )
+
+        avail_from = payload.available_from_utc or listing.available_from_utc
+        avail_until = payload.available_until_utc
+        if avail_until is not None and avail_until <= avail_from:
+            raise HTTPException(
+                status_code=422,
+                detail="available_until_utc must be after available_from_utc.",
+            )
+
+        listing.availability_mode = payload.availability_mode
+        listing.available_from_utc = avail_from
+        listing.available_until_utc = avail_until
+        listing.min_booking_minutes = min_m
+        listing.max_booking_minutes = max_m
+
+        db.query(AvailabilityRule).filter(AvailabilityRule.listing_id == listing.id).delete()
+        db.query(AvailabilityWindow).filter(AvailabilityWindow.listing_id == listing.id).delete()
+
+        for wd, st_s, en_s in rules_norm:
+            db.add(
+                AvailabilityRule(
+                    listing_id=listing.id,
+                    weekday=wd,
+                    start_time=st_s,
+                    end_time=en_s,
+                )
+            )
+        for ws, we, note in windows_norm:
+            db.add(
+                AvailabilityWindow(
+                    listing_id=listing.id,
+                    start_utc=ws,
+                    end_utc=we,
+                    note=note,
+                )
+            )
+
+    db.expire_all()
+    refreshed = get_listing_or_404(db, listing_id)
     affected = count_affected_future_bookings(db, refreshed, ref)
     owner_out = to_listing_owner_out(refreshed, ref)
 
@@ -914,44 +963,50 @@ def add_listing_block(
     end_utc: datetime,
     reason: str | None = None,
 ) -> AvailabilityBlock:
-    listing = get_owned_listing(db, listing_id, user)
-    if listing.type == ListingType.MANAGED_LOT:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Use admin slot maintenance for the managed lot.",
-        )
+    owner_id = int(user.id)
     if end_utc <= start_utc:
         raise HTTPException(
             status_code=422,
             detail="Block end_utc must be after start_utc.",
         )
     cleaned_reason = reason.strip() if reason and reason.strip() else None
-    block = AvailabilityBlock(
-        listing_id=listing.id,
-        start_utc=start_utc,
-        end_utc=end_utc,
-        reason=cleaned_reason,
-    )
-    db.add(block)
-    db.commit()
+
+    db.expire_all()
+    with database_mod.begin_immediate(db):
+        listing = _assert_owned_listing_in_tx(db, listing_id, owner_id)
+        if listing.type == ListingType.MANAGED_LOT:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Use admin slot maintenance for the managed lot.",
+            )
+        block = AvailabilityBlock(
+            listing_id=listing.id,
+            start_utc=start_utc,
+            end_utc=end_utc,
+            reason=cleaned_reason,
+        )
+        db.add(block)
+
     db.refresh(block)
     return block
 
 
 def remove_listing_block(db: Session, user: User, listing_id: int, block_id: int) -> None:
-    listing = get_owned_listing(db, listing_id, user)
-    block = (
-        db.query(AvailabilityBlock)
-        .filter(AvailabilityBlock.id == block_id, AvailabilityBlock.listing_id == listing.id)
-        .first()
-    )
-    if block is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Block {block_id} not found on listing {listing_id}.",
+    owner_id = int(user.id)
+    db.expire_all()
+    with database_mod.begin_immediate(db):
+        listing = _assert_owned_listing_in_tx(db, listing_id, owner_id)
+        block = (
+            db.query(AvailabilityBlock)
+            .filter(AvailabilityBlock.id == block_id, AvailabilityBlock.listing_id == listing.id)
+            .first()
         )
-    db.delete(block)
-    db.commit()
+        if block is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Block {block_id} not found on listing {listing_id}.",
+            )
+        db.delete(block)
 
 
 def create_quick_sell_window(
@@ -962,72 +1017,76 @@ def create_quick_sell_window(
     now: datetime | None = None,
 ) -> AvailabilityWindow:
     ref = _now_utc(now)
-    listing = get_owned_listing(db, listing_id, user)
-    if listing.type == ListingType.MANAGED_LOT:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Managed lot is already open 24/7.",
-        )
-    if listing.status != ListingStatus.APPROVED:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Quick sell is only available for APPROVED active listings (status: {listing.status.value}).",
-        )
-
+    owner_id = int(user.id)
     start_utc = ref.replace(second=0, microsecond=0)
-    if listing.available_until_utc is not None and listing.available_until_utc <= start_utc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Listing validity period (available_until_utc) has expired; extend it before quick selling.",
-        )
 
-    tz = _get_zone(listing.tz)
-    if payload.hours is not None:
-        end_utc = start_utc + timedelta(hours=int(payload.hours))
-    else:
-        assert payload.until_local_time is not None
-        try:
-            hh, mm = parse_hhmm(payload.until_local_time, allow_24=True)
-        except ValueError as exc:
+    db.expire_all()
+    with database_mod.begin_immediate(db):
+        listing = _assert_owned_listing_in_tx(db, listing_id, owner_id)
+        if listing.type == ListingType.MANAGED_LOT:
             raise HTTPException(
-                status_code=422,
-                detail=str(exc),
-            ) from exc
-        local_today = start_utc.astimezone(tz).date()
-        end_utc = _local_boundary_to_utc(local_today, hh, mm, tz)
-        if end_utc <= start_utc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="until_local_time must be in the future relative to the listing's local clock.",
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Managed lot is already open 24/7.",
             )
-        if (end_utc - start_utc) < timedelta(minutes=30):
+        if listing.status != ListingStatus.APPROVED:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Quick sell window must be at least 30 minutes long.",
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Quick sell is only available for APPROVED active listings (status: {listing.status.value}).",
             )
 
-    active_count = (
-        db.query(AvailabilityWindow)
-        .filter(
-            AvailabilityWindow.listing_id == listing.id,
-            AvailabilityWindow.end_utc > ref,
-        )
-        .count()
-    )
-    if active_count >= 20:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Maximum of 20 active dated windows reached.",
-        )
+        if listing.available_until_utc is not None and listing.available_until_utc <= start_utc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Listing validity period (available_until_utc) has expired; extend it before quick selling.",
+            )
 
-    win = AvailabilityWindow(
-        listing_id=listing.id,
-        start_utc=start_utc,
-        end_utc=end_utc,
-        note="Quick sell",
-    )
-    db.add(win)
-    db.commit()
+        tz = _get_zone(listing.tz)
+        if payload.hours is not None:
+            end_utc = start_utc + timedelta(hours=int(payload.hours))
+        else:
+            assert payload.until_local_time is not None
+            try:
+                hh, mm = parse_hhmm(payload.until_local_time, allow_24=True)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=str(exc),
+                ) from exc
+            local_today = start_utc.astimezone(tz).date()
+            end_utc = _local_boundary_to_utc(local_today, hh, mm, tz)
+            if end_utc <= start_utc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="until_local_time must be in the future relative to the listing's local clock.",
+                )
+            if (end_utc - start_utc) < timedelta(minutes=30):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Quick sell window must be at least 30 minutes long.",
+                )
+
+        active_count = (
+            db.query(AvailabilityWindow)
+            .filter(
+                AvailabilityWindow.listing_id == listing.id,
+                AvailabilityWindow.end_utc > ref,
+            )
+            .count()
+        )
+        if active_count >= 20:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Maximum of 20 active dated windows reached.",
+            )
+
+        win = AvailabilityWindow(
+            listing_id=listing.id,
+            start_utc=start_utc,
+            end_utc=end_utc,
+            note="Quick sell",
+        )
+        db.add(win)
+
     db.refresh(win)
     return win
 
@@ -1078,47 +1137,48 @@ def moderate_listing(
     now: datetime | None = None,
 ) -> AdminListingRow:
     ref = _now_utc(now)
-    listing = (
-        db.query(Listing)
-        .options(selectinload(Listing.owner))
-        .filter(Listing.id == listing_id)
-        .first()
-    )
-    if listing is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Listing {listing_id} not found.",
+    db.expire_all()
+    with database_mod.begin_immediate(db):
+        listing = (
+            db.query(Listing)
+            .options(selectinload(Listing.owner))
+            .filter(Listing.id == listing_id)
+            .first()
         )
-    if listing.type == ListingType.MANAGED_LOT:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Managed lot cannot be rejected or unapproved.",
-        )
+        if listing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Listing {listing_id} not found.",
+            )
+        if listing.type == ListingType.MANAGED_LOT:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Managed lot cannot be rejected or unapproved.",
+            )
 
-    if payload.status == ListingStatus.PENDING:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Moderation target status must be APPROVED, REJECTED, or PAUSED.",
-        )
-
-    if payload.status == ListingStatus.REJECTED:
-        reason = (payload.rejection_reason or "").strip()
-        if not reason:
+        if payload.status == ListingStatus.PENDING:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="rejection_reason is required when rejecting a listing.",
+                detail="Moderation target status must be APPROVED, REJECTED, or PAUSED.",
             )
-        listing.status = ListingStatus.REJECTED
-        listing.rejection_reason = reason
-        listing.approved_at = None
-    elif payload.status == ListingStatus.APPROVED:
-        listing.status = ListingStatus.APPROVED
-        listing.rejection_reason = None
-        listing.approved_at = listing.approved_at or ref
-    elif payload.status == ListingStatus.PAUSED:
-        listing.status = ListingStatus.PAUSED
 
-    db.commit()
+        if payload.status == ListingStatus.REJECTED:
+            reason = (payload.rejection_reason or "").strip()
+            if not reason:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="rejection_reason is required when rejecting a listing.",
+                )
+            listing.status = ListingStatus.REJECTED
+            listing.rejection_reason = reason
+            listing.approved_at = None
+        elif payload.status == ListingStatus.APPROVED:
+            listing.status = ListingStatus.APPROVED
+            listing.rejection_reason = None
+            listing.approved_at = listing.approved_at or ref
+        elif payload.status == ListingStatus.PAUSED:
+            listing.status = ListingStatus.PAUSED
+
     db.refresh(listing)
     return AdminListingRow(
         id=listing.id,
@@ -1140,3 +1200,291 @@ def moderate_listing(
         approved_at=listing.approved_at,
         created_at=listing.created_at,
     )
+
+
+def quote_listing(
+    db: Session,
+    listing_id: int,
+    payload: ListingQuoteIn,
+    now: datetime | None = None,
+) -> ListingQuoteOut:
+    """Compute a non-mutating price quote and fit check for *listing_id*."""
+    ref = _now_utc(now)
+    listing = get_listing_or_404(db, listing_id)
+    cfg = load_fee_rules()
+
+    if listing.type == ListingType.MANAGED_LOT:
+        base_car_rate = int(cfg.first_hour_fee)
+        eff_rate = effective_listing_hourly_rate(
+            vehicle_type=payload.vehicle_type,
+            price_per_hour=base_car_rate,
+            bike_price_per_hour=None,
+            bike_multiplier=cfg.bike_multiplier,
+        )
+        rules = cfg
+        cap_rs = int(rules.daily_cap)
+        if payload.vehicle_type == VehicleType.BIKE:
+            cap_rs = int(Decimal(rules.daily_cap * cfg.bike_multiplier).to_integral_value())
+        note = (
+            f"Lot tariff (Rs {int(cfg.first_hour_fee)} first hr, "
+            f"Rs {int(cfg.additional_hour_fee)} addl hr). Grace period {cfg.grace_minutes} min."
+        )
+    else:
+        eff_rate = effective_listing_hourly_rate(
+            vehicle_type=payload.vehicle_type,
+            price_per_hour=listing.price_per_hour,
+            bike_price_per_hour=listing.bike_price_per_hour,
+        )
+        scaled_cap = scaled_daily_cap_for_booking(listing, effective_rate=eff_rate)
+        rules = build_marketplace_fee_rules(
+            rate_snapshot=eff_rate,
+            daily_cap_snapshot=scaled_cap,
+            base_rules=cfg,
+        )
+        cap_rs = int(rules.daily_cap)
+        note = (
+            f"Rs {eff_rate}/hr (daily cap Rs {cap_rs}). "
+            f"Grace period {cfg.grace_minutes} min; overstay surcharge 50% of hourly rate."
+        )
+
+    valid_duration = (
+        payload.end > payload.start
+        and timedelta(minutes=30) <= (payload.end - payload.start) <= timedelta(hours=24)
+    )
+    if payload.end > payload.start:
+        breakdown = calculate_fee(
+            entry=payload.start,
+            exit=payload.end,
+            booked_end=payload.end,
+            vehicle_type=payload.vehicle_type,
+            rules=rules,
+        )
+        est_total = breakdown.total
+    else:
+        est_total = 0
+
+    fits = True
+    friendly_reason: str | None = None
+    if listing.status != ListingStatus.APPROVED:
+        fits = False
+        friendly_reason = "Listing is currently unavailable for booking."
+    elif not _vehicle_allowed(listing, payload.vehicle_type):
+        fits = False
+        friendly_reason = f"Listing '{listing.title}' does not support {payload.vehicle_type.value}."
+    elif not valid_duration:
+        fits = False
+        friendly_reason = "Booking duration must be between 30 minutes and 24 hours."
+    else:
+        fits_avail, _, avail_reason = window_fits_availability(listing, payload.start, payload.end)
+        if not fits_avail:
+            fits = False
+            friendly_reason = avail_reason or "Requested time window is outside listing availability."
+        else:
+            stale_cutoff = ref - timedelta(minutes=15)
+            bookings_by_slot: dict[int, list[Booking]] = {}
+            for slot in listing.slots:
+                bookings_by_slot[slot.id] = [
+                    b
+                    for b in slot.bookings
+                    if b.status in (BookingStatus.RESERVED, BookingStatus.ACTIVE)
+                    and not (b.status == BookingStatus.RESERVED and b.start_time <= stale_cutoff)
+                ]
+            free_slots, no_slot_reason = list_free_slots_for_listing(
+                listing, bookings_by_slot, payload.start, payload.end, ref
+            )
+            if not free_slots:
+                fits = False
+                friendly_reason = (
+                    no_slot_reason or "No free spots remain on this listing for the selected window."
+                )
+
+    return ListingQuoteOut(
+        fits=fits,
+        friendly_reason_if_not=friendly_reason,
+        rate_per_hour=eff_rate,
+        estimated_total=est_total,
+        daily_cap=cap_rs,
+        grace_minutes=cfg.grace_minutes,
+        note=note,
+    )
+
+
+def _mask_renter_name(full_name: str | None) -> str:
+    """Format renter display name strictly as 'First L.' without email/phone."""
+    parts = (full_name or "").strip().split()
+    if len(parts) >= 2:
+        return f"{parts[0]} {parts[-1][0].upper()}."
+    if len(parts) == 1:
+        return parts[0]
+    return "Driver"
+
+
+def get_owner_earnings(
+    db: Session,
+    user: User,
+    now: datetime | None = None,
+) -> OwnerEarningsOut:
+    """Return marketplace earnings summary across caller's PRIVATE listings only."""
+    ref = _now_utc(now)
+    tz = _get_zone(settings.display_tz)
+
+    private_listings = (
+        db.query(Listing)
+        .filter(
+            Listing.owner_id == user.id,
+            Listing.type == ListingType.PRIVATE,
+        )
+        .order_by(Listing.id.asc())
+        .all()
+    )
+    by_listing_map: dict[int, dict[str, int | str]] = {
+        lst.id: {
+            "listing_id": lst.id,
+            "title": lst.title,
+            "gross": 0,
+            "platform_fee": 0,
+            "net": 0,
+            "completed_count": 0,
+        }
+        for lst in private_listings
+    }
+
+    today_local = ref.astimezone(tz).date()
+    day_keys = [(today_local - timedelta(days=offset)).isoformat() for offset in range(29, -1, -1)]
+    by_day_map: dict[str, dict[str, int]] = {
+        d: {"gross": 0, "platform_fee": 0, "net": 0} for d in day_keys
+    }
+
+    gross_total = 0
+    fee_total = 0
+    net_total = 0
+    completed_count = 0
+
+    if private_listings:
+        listing_ids = list(by_listing_map.keys())
+        rows = (
+            db.query(Payment, Booking)
+            .join(Booking, Payment.booking_id == Booking.id)
+            .filter(
+                Booking.listing_id.in_(listing_ids),
+                Booking.status == BookingStatus.COMPLETED,
+                Payment.status == PaymentStatus.COMPLETED,
+            )
+            .all()
+        )
+        for pay, bk in rows:
+            p_gross = int(round(float(pay.amount)))
+            p_fee = int(pay.platform_fee or 0)
+            p_net = int(pay.owner_earning or 0)
+
+            gross_total += p_gross
+            fee_total += p_fee
+            net_total += p_net
+            completed_count += 1
+
+            bucket = by_listing_map[bk.listing_id]
+            bucket["gross"] = int(bucket["gross"]) + p_gross
+            bucket["platform_fee"] = int(bucket["platform_fee"]) + p_fee
+            bucket["net"] = int(bucket["net"]) + p_net
+            bucket["completed_count"] = int(bucket["completed_count"]) + 1
+
+            ts = pay.paid_at or bk.exit_time or bk.created_at
+            d_iso = ts.astimezone(tz).date().isoformat()
+            if d_iso in by_day_map:
+                by_day_map[d_iso]["gross"] += p_gross
+                by_day_map[d_iso]["platform_fee"] += p_fee
+                by_day_map[d_iso]["net"] += p_net
+
+    by_listing_out = [
+        OwnerListingEarningOut(**vals)  # type: ignore[arg-type]
+        for vals in sorted(
+            by_listing_map.values(),
+            key=lambda item: (-int(item["net"]), int(item["listing_id"])),
+        )
+    ]
+    last_30_out = [
+        OwnerDailyEarningOut(
+            date=d,
+            gross=by_day_map[d]["gross"],
+            platform_fee=by_day_map[d]["platform_fee"],
+            net=by_day_map[d]["net"],
+        )
+        for d in day_keys
+    ]
+
+    return OwnerEarningsOut(
+        gross=gross_total,
+        platform_fee=fee_total,
+        net=net_total,
+        completed_count=completed_count,
+        by_listing=by_listing_out,
+        last_30_days=last_30_out,
+    )
+
+
+def get_owner_listing_bookings(
+    db: Session,
+    user: User,
+    *,
+    status_filter: BookingStatus | None = None,
+    limit: int = 50,
+    listing_id: int | None = None,
+) -> list[OwnerListingBookingOut]:
+    """Return masked booking rows across caller's owned PRIVATE listings (with IDOR guard)."""
+    query = (
+        db.query(Booking)
+        .join(Listing, Booking.listing_id == Listing.id)
+        .options(
+            selectinload(Booking.listing),
+            selectinload(Booking.slot),
+            selectinload(Booking.user),
+        )
+    )
+
+    if listing_id is not None:
+        target = db.query(Listing).filter(Listing.id == listing_id).first()
+        if target is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Listing {listing_id} not found.",
+            )
+        if target.owner_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not own this listing.",
+            )
+        if target.type != ListingType.PRIVATE:
+            return []
+        query = query.filter(Booking.listing_id == target.id)
+    else:
+        query = query.filter(
+            Listing.owner_id == user.id,
+            Listing.type == ListingType.PRIVATE,
+        )
+
+    if status_filter is not None:
+        query = query.filter(Booking.status == status_filter)
+
+    rows = (
+        query.order_by(Booking.start_time.desc(), Booking.id.desc())
+        .limit(max(1, min(int(limit), 200)))
+        .all()
+    )
+
+    return [
+        OwnerListingBookingOut(
+            booking_id=b.id,
+            listing_id=b.listing_id,  # type: ignore[arg-type]
+            listing_title=b.listing.title if b.listing else "-",
+            slot_label=b.slot.label if b.slot else str(b.slot_id),
+            start_time=b.start_time,
+            end_time=b.end_time,
+            vehicle_type=b.vehicle_type,
+            plate=b.vehicle_number,
+            status=b.status,
+            rate_snapshot=b.rate_snapshot,
+            negotiated=b.negotiation_id is not None,
+            renter_display=_mask_renter_name(b.user.name if b.user else None),
+        )
+        for b in rows
+    ]

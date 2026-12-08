@@ -276,10 +276,15 @@ QR JWTs are signed with `QR_SECRET` (distinct from login `JWT_SECRET`), carrying
     "status": "COMPLETED",
     "paid_at": "2026-12-01T16:16:00+00:00",
     "exit_time": "2026-12-01T16:16:00+00:00",
-    "receipt_url": "/payments/1/receipt"
+    "receipt_url": "/payments/1/receipt",
+    "platform_fee": 0,
+    "owner_earning": 35,
+    "commission_pct_snapshot": 0
   }
   ```
-- **Errors:** `400` (invalid UPI/card format, or zero-fee exit requiring no payment), `401`/`403` (invalid or mismatched `qr_token`), `404`, `409` (booking not `ACTIVE`), `422`.
+  - **Commission split:** For `PRIVATE` bookings (`listing.type == "PRIVATE"` or `rate_snapshot != null`), `platform_fee = ceil(amount * commission_pct_snapshot / 100)` and `owner_earning = amount - platform_fee`. For `MANAGED_LOT` bookings, `platform_fee = 0`, `owner_earning = amount`, `commission_pct_snapshot = 0`.
+  - **Idempotent retries:** Repeating `POST /payments/pay` on an already `COMPLETED` booking with a valid ownership-proving `qr_token` (`bid` and `vehicle` match booking) returns the stored payment (`HTTP 200`, same `payment_id`, no new row, no extra `GateLog`). Repeating without a matching `qr_token` returns `409`.
+- **Errors:** `400` (invalid UPI/card format, or zero-fee exit requiring no payment), `401`/`403` (invalid or mismatched `qr_token`), `404`, `409` (booking not `ACTIVE`, or `COMPLETED` without valid `qr_token`), `422`.
 
 ### `GET /payments/{payment_id}/receipt`
 - **Auth:** Public *(by existing backend design; receipt IDs are numeric/guessable)*
@@ -412,6 +417,23 @@ All mutating endpoints require Bearer auth and enforce `listing.owner_id == curr
 - **Request (`QuickSellIn`):** `{ "hours": 1..12 }` OR `{ "until_local_time": "HH:MM" | "24:00" }`
 - **Response `201` (`AvailabilityWindowOut`):** Creates dated window starting at current minute floored (`second=0, microsecond=0`).
 - **Errors:** `400`, `401`, `403`, `404`, `409` (not `APPROVED`/unpaused, expired validity, or 20 active windows limit), `422`.
+
+### `POST /listings/{listing_id}/quote`
+- **Auth:** Public (creates nothing)
+- **Request (`ListingQuoteIn`):** `{ start, end, vehicle_type ("CAR"|"BIKE") }`
+- **Response `200` (`ListingQuoteOut`):** `{ fits, friendly_reason_if_not, rate_per_hour, estimated_total, daily_cap, grace_minutes, note }`. Reuses canonical `availability_intervals`, free-slot check, and snapshot pricing rules.
+- **Errors:** `404`, `422`.
+
+### `GET /me/earnings`
+- **Auth:** Bearer JWT
+- **Response `200` (`OwnerEarningsOut`):** `{ gross, platform_fee, net, completed_count, by_listing: [{ listing_id, title, gross, platform_fee, net, completed_count }], last_30_days: [{ date, gross, platform_fee, net }] }`. Includes only `COMPLETED` paid bookings across caller's own `PRIVATE` listings (`MANAGED_LOT` excluded).
+- **Errors:** `401`.
+
+### `GET /me/listing-bookings`
+- **Auth:** Bearer JWT
+- **Query:** `status?` (`RESERVED | ACTIVE | COMPLETED | CANCELLED | EXPIRED` or empty), `limit=50` (`1..200`), `listing_id?` (owned listing filter)
+- **Response `200` (`list[OwnerListingBookingOut]`):** `{ booking_id, listing_id, listing_title, slot_label, start_time, end_time, vehicle_type, plate, status, rate_snapshot, negotiated, renter_display }` where `renter_display` is `"First L."` (never exposes renter email or phone).
+- **Errors:** `401`, `403` (`listing_id` not owned by caller), `404` (`listing_id` not found), `422`.
 
 ---
 

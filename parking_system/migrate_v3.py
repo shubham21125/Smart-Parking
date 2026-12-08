@@ -133,6 +133,20 @@ def _slots_has_global_label_unique(cursor: sqlite3.Cursor) -> bool:
     return False
 
 
+def _payments_has_unique_booking_id(cursor: sqlite3.Cursor) -> bool:
+    """Return True if payments has a standalone UNIQUE index/constraint on `booking_id`."""
+    indexes = cursor.execute('PRAGMA index_list("payments")').fetchall()
+    for idx in indexes:
+        idx_name = idx[1]
+        is_unique = bool(idx[2])
+        if not is_unique:
+            continue
+        cols = [c[2] for c in cursor.execute(f'PRAGMA index_info("{idx_name}")').fetchall()]
+        if cols == ["booking_id"]:
+            return True
+    return False
+
+
 def _ensure_admin_id(cursor: sqlite3.Cursor, now_iso: str) -> int:
     from backend.auth import get_admin_email, hash_password
     from backend.config import settings
@@ -488,6 +502,27 @@ def migrate_connection(
             )
             summary["payments_backfilled"] = cursor.rowcount
 
+            if not _payments_has_unique_booking_id(cursor):
+                dup_rows = cursor.execute(
+                    """
+                    SELECT booking_id, COUNT(*)
+                    FROM payments
+                    GROUP BY booking_id
+                    HAVING COUNT(*) > 1
+                    LIMIT 5
+                    """
+                ).fetchall()
+                if dup_rows:
+                    raise RuntimeError(
+                        "Cannot add UNIQUE index on payments.booking_id; "
+                        f"duplicate booking_id rows found: {dup_rows}"
+                    )
+                cursor.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_booking_id "
+                    "ON payments (booking_id)"
+                )
+            summary["payments_unique_index"] = _payments_has_unique_booking_id(cursor)
+
             cursor.execute("COMMIT")
         except Exception:
             if dbapi_conn.in_transaction:
@@ -561,7 +596,11 @@ def _inspect_migration_state(cursor: sqlite3.Cursor) -> str:
             return "needs_migration"
 
     payment_cols = _column_names(cursor, "payments")
-    if "platform_fee" not in payment_cols or "owner_earning" not in payment_cols:
+    if (
+        "platform_fee" not in payment_cols
+        or "owner_earning" not in payment_cols
+        or not _payments_has_unique_booking_id(cursor)
+    ):
         return "needs_migration"
 
     if cursor.execute("SELECT 1 FROM listings WHERE type = 'MANAGED_LOT' LIMIT 1").fetchone() is None:

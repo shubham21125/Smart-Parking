@@ -1,3 +1,4 @@
+import gsap from "gsap";
 import { DISPLAY_TZ } from "../config.js";
 import { html } from "../utils/escape.js";
 import { setSafeHtml } from "../utils/dom.js";
@@ -11,6 +12,7 @@ import {
   addListingBlock,
   deleteListing,
   getMyEarnings,
+  getMyListingBookings,
   getMyListings,
   pauseListing,
   quickSellListing,
@@ -22,6 +24,7 @@ import { renderEmptyState } from "../ui/emptyState.js";
 import { renderSkeleton } from "../ui/skeleton.js";
 import { openModal } from "../ui/modal.js";
 import { iconSvg } from "../ui/icons.js";
+import { renderAlertHead } from "../ui/alert.js";
 import { animateListingCards, animateListingSettle } from "../animations/host.js";
 
 const QUICK_SELL_PRESETS = [
@@ -31,15 +34,43 @@ const QUICK_SELL_PRESETS = [
   { id: "24:00", label: "Until 24:00 (midnight)", payload: { until_local_time: "24:00" } },
 ];
 
+const INCOMING_STATUS_FILTERS = ["ALL", "RESERVED", "ACTIVE", "COMPLETED", "CANCELLED", "EXPIRED"];
+
 let mounted = false;
 let countdownTimer = null;
 let activeModalRef = null;
+let pageAbortCtrl = null;
+let incomingAbortCtrl = null;
+let loadedChartsModule = null;
+let activeHostContainer = null;
 
 function stopTimers() {
   if (countdownTimer !== null) {
     window.clearInterval(countdownTimer);
     countdownTimer = null;
   }
+}
+
+export function stopActivity() {
+  mounted = false;
+  stopTimers();
+  pageAbortCtrl?.abort();
+  pageAbortCtrl = null;
+  incomingAbortCtrl?.abort();
+  incomingAbortCtrl = null;
+  if (loadedChartsModule) {
+    loadedChartsModule.destroyAllAdminCharts();
+  }
+  if (activeHostContainer) {
+    gsap.killTweensOf(activeHostContainer.querySelectorAll("*"));
+  }
+}
+
+export function unmount() {
+  stopActivity();
+  activeModalRef?.close();
+  activeModalRef = null;
+  activeHostContainer = null;
 }
 
 function formatRemainingHms(endIso) {
@@ -64,9 +95,10 @@ function findActiveQuickSellWindow(listing, nowMs = Date.now()) {
 }
 
 export async function mount(container, ctx) {
+  unmount();
   mounted = true;
-  stopTimers();
-  activeModalRef = null;
+  activeHostContainer = container;
+  pageAbortCtrl = new AbortController();
 
   const state = {
     loading: true,
@@ -74,6 +106,11 @@ export async function mount(container, ctx) {
     earnings: null,
     earningsSupported: true,
     earningsEndpointMissing: false,
+    showEarningsData: false,
+    incomingStatus: "ALL",
+    incomingLoading: true,
+    incomingBookings: [],
+    incomingError: null,
     expandedBlocks: new Set(),
     blockDrafts: new Map(), // listingId -> { date, start, end, reason }
     busyListingIds: new Set(),
@@ -98,7 +135,11 @@ export async function mount(container, ctx) {
       })}
 
       <section class="sp-host-earnings" id="host-earnings-card" data-animate-section>
-        ${renderSkeleton({ height: 56, label: "Loading earnings summary" })}
+        ${renderSkeleton({ height: 120, label: "Loading earnings summary" })}
+      </section>
+
+      <section class="sp-host-incoming" id="host-incoming-card" data-animate-section>
+        ${renderSkeleton({ height: 96, label: "Loading incoming bookings" })}
       </section>
 
       <div id="host-error-banner"></div>
@@ -110,6 +151,7 @@ export async function mount(container, ctx) {
   );
 
   const earningsEl = container.querySelector("#host-earnings-card");
+  const incomingEl = container.querySelector("#host-incoming-card");
   const errorEl = container.querySelector("#host-error-banner");
   const gridEl = container.querySelector("#host-listings-grid");
   const refreshBtn = container.querySelector("#host-refresh-btn");
@@ -126,6 +168,23 @@ export async function mount(container, ctx) {
     return state.blockDrafts.get(listing.id);
   };
 
+  const renderEarningsChart = async () => {
+    if (!mounted || !state.earnings) return;
+    const canvas = earningsEl?.querySelector("#host-earnings-chart");
+    if (!canvas) return;
+    try {
+      const mod = loadedChartsModule || (await import("../utils/adminCharts.js"));
+      loadedChartsModule = mod;
+      if (!mounted || !canvas.isConnected) {
+        mod.destroyAllAdminCharts();
+        return;
+      }
+      mod.renderHostEarningsChart(state.earnings.last_30_days || [], canvas);
+    } catch {
+      // Non-fatal: data table toggle still provides full 30-day numbers
+    }
+  };
+
   const renderEarnings = () => {
     if (!mounted || !earningsEl) return;
     const totalListings = state.listings.length;
@@ -133,48 +192,266 @@ export async function mount(container, ctx) {
     const pendingCount = state.listings.filter((l) => l.status === "PENDING").length;
 
     if (state.earningsSupported && state.earnings) {
+      const e = state.earnings;
+      const byListing = Array.isArray(e.by_listing) ? e.by_listing : [];
+      const last30 = Array.isArray(e.last_30_days) ? e.last_30_days : [];
+
       setSafeHtml(
         earningsEl,
-        html`<div class="u-stack" style="gap: 4px;">
-            <span class="sp-host-earnings__label">Host Payouts</span>
-            <strong>${formatRs(state.earnings.net_earnings_rs ?? 0)} earned</strong>
-          </div>
-          <div class="sp-host-earnings__metrics">
-            <div class="sp-host-earnings__stat">
-              <span class="sp-host-earnings__label">Active Spots</span>
-              <span class="sp-host-earnings__value">${approvedCount}</span>
+        html`<div class="sp-host-earnings__top">
+            <div class="u-stack" style="gap: 4px;">
+              <span class="sp-host-earnings__label">Host Payouts & Settlement</span>
+              <div class="sp-host-earnings__headline">
+                <strong id="host-earnings-net">${formatRs(e.net ?? 0)} net</strong>
+                <span class="u-muted" style="font-size: 0.84rem;">
+                  ${approvedCount} active spot${approvedCount === 1 ? "" : "s"} · ${pendingCount} pending review
+                </span>
+              </div>
             </div>
-            <div class="sp-host-earnings__stat">
-              <span class="sp-host-earnings__label">Pending Approval</span>
-              <span class="sp-host-earnings__value">${pendingCount}</span>
+            <div class="sp-host-earnings__metrics">
+              <div class="sp-host-earnings__stat">
+                <span class="sp-host-earnings__label">Gross Total</span>
+                <span class="sp-host-earnings__value" id="host-earnings-gross">${formatRs(e.gross ?? 0)}</span>
+              </div>
+              <div class="sp-host-earnings__stat">
+                <span class="sp-host-earnings__label">Platform Fee</span>
+                <span class="sp-host-earnings__value" id="host-earnings-fee">${formatRs(e.platform_fee ?? 0)}</span>
+              </div>
+              <div class="sp-host-earnings__stat">
+                <span class="sp-host-earnings__label">Net Payout</span>
+                <span class="sp-host-earnings__value" id="host-earnings-net-stat">${formatRs(e.net ?? 0)}</span>
+              </div>
+              <div class="sp-host-earnings__stat">
+                <span class="sp-host-earnings__label">Completed Paid</span>
+                <span class="sp-host-earnings__value" id="host-earnings-count">${e.completed_count ?? 0}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="sp-host-earnings__body">
+            <div class="sp-host-by-listing">
+              <h2 class="sp-host-subhead">Earnings by Listing</h2>
+              ${byListing.length > 0
+                ? html`<div class="sp-table-wrap sp-host-table-wrap">
+                    <table class="sp-table" id="host-earnings-by-listing">
+                      <thead>
+                        <tr>
+                          <th>Listing</th>
+                          <th>Paid</th>
+                          <th>Gross</th>
+                          <th>Fee</th>
+                          <th>Net</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${byListing.map(
+                          (row) => html`<tr>
+                            <td>${row.title}</td>
+                            <td class="u-mono">${row.completed_count}</td>
+                            <td class="u-mono">${formatRs(row.gross)}</td>
+                            <td class="u-mono">${formatRs(row.platform_fee)}</td>
+                            <td class="u-mono"><strong>${formatRs(row.net)}</strong></td>
+                          </tr>`
+                        )}
+                      </tbody>
+                    </table>
+                  </div>`
+                : html`<p class="u-muted" id="host-earnings-by-listing-empty" style="font-size: 0.86rem; margin: 0;">
+                    No completed paid bookings recorded across your listings yet.
+                  </p>`}
+            </div>
+
+            <div class="sp-host-chart-panel">
+              <div class="sp-host-chart-panel__head">
+                <h2 class="sp-host-subhead">Last 30 Days Net Earnings</h2>
+                <button
+                  type="button"
+                  class="sp-btn"
+                  id="host-earnings-view-data-btn"
+                  aria-expanded="${state.showEarningsData ? "true" : "false"}"
+                >
+                  ${iconSvg("chart", { size: 14 })}
+                  <span>${state.showEarningsData ? "Hide data" : "View data"}</span>
+                </button>
+              </div>
+              <div class="sp-host-chart-wrap" id="host-earnings-chart-wrap">
+                <canvas id="host-earnings-chart" aria-label="Last 30 days net earnings chart"></canvas>
+              </div>
+              ${state.showEarningsData
+                ? html`<div class="sp-table-wrap sp-host-table-wrap" id="host-earnings-data-table-wrap">
+                    <table class="sp-table" id="host-earnings-data-table">
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Gross</th>
+                          <th>Platform Fee</th>
+                          <th>Net</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${last30.map(
+                          (d) => html`<tr>
+                            <td class="u-mono">${d.date}</td>
+                            <td class="u-mono">${formatRs(d.gross)}</td>
+                            <td class="u-mono">${formatRs(d.platform_fee)}</td>
+                            <td class="u-mono">${formatRs(d.net)}</td>
+                          </tr>`
+                        )}
+                      </tbody>
+                    </table>
+                  </div>`
+                : ""}
             </div>
           </div>`
       );
+
+      const toggleBtn = earningsEl.querySelector("#host-earnings-view-data-btn");
+      toggleBtn?.addEventListener("click", () => {
+        state.showEarningsData = !state.showEarningsData;
+        renderEarnings();
+      });
+
+      renderEarningsChart();
       return;
     }
 
     setSafeHtml(
       earningsEl,
-      html`<div class="u-stack" style="gap: 4px;">
-          <span class="sp-host-earnings__label">Earnings Ledger (N3 Settlement)</span>
-          <strong style="font-size: 0.96rem;">Full host payout history launches in Layer N3</strong>
-          <span class="u-muted" style="font-size: 0.82rem;">Marketplace commission is 15%; hosts retain 85% of settled spot fees.</span>
-        </div>
-        <div class="sp-host-earnings__metrics">
-          <div class="sp-host-earnings__stat">
-            <span class="sp-host-earnings__label">Total Listings</span>
-            <span class="sp-host-earnings__value">${totalListings}</span>
+      html`<div class="sp-host-earnings__top">
+          <div class="u-stack" style="gap: 4px;">
+            <span class="sp-host-earnings__label">Earnings Ledger</span>
+            <strong style="font-size: 0.96rem;">Earnings summary unavailable right now</strong>
+            <span class="u-muted" style="font-size: 0.82rem;">Marketplace commission is 15%; hosts retain 85% of settled spot fees.</span>
           </div>
-          <div class="sp-host-earnings__stat">
-            <span class="sp-host-earnings__label">Live Approved</span>
-            <span class="sp-host-earnings__value">${approvedCount}</span>
-          </div>
-          <div class="sp-host-earnings__stat">
-            <span class="sp-host-earnings__label">Pending Review</span>
-            <span class="sp-host-earnings__value">${pendingCount}</span>
+          <div class="sp-host-earnings__metrics">
+            <div class="sp-host-earnings__stat">
+              <span class="sp-host-earnings__label">Total Listings</span>
+              <span class="sp-host-earnings__value">${totalListings}</span>
+            </div>
+            <div class="sp-host-earnings__stat">
+              <span class="sp-host-earnings__label">Live Approved</span>
+              <span class="sp-host-earnings__value">${approvedCount}</span>
+            </div>
+            <div class="sp-host-earnings__stat">
+              <span class="sp-host-earnings__label">Pending Review</span>
+              <span class="sp-host-earnings__value">${pendingCount}</span>
+            </div>
           </div>
         </div>`
     );
+  };
+
+  const renderIncomingBookings = () => {
+    if (!mounted || !incomingEl) return;
+
+    const filterChips = INCOMING_STATUS_FILTERS.map((st) => {
+      const active = state.incomingStatus === st;
+      return html`<button
+        type="button"
+        class="sp-host-filter-btn ${active ? "is-active" : ""}"
+        data-incoming-status="${st}"
+        aria-pressed="${active ? "true" : "false"}"
+      >
+        ${st === "ALL" ? "All" : st}
+      </button>`;
+    });
+
+    const rows = state.incomingBookings || [];
+    let bodyHtml = "";
+    if (state.incomingLoading) {
+      bodyHtml = renderSkeleton({ height: 72, label: "Loading incoming bookings" });
+    } else if (state.incomingError) {
+      bodyHtml = html`<div class="sp-alert sp-alert--error">
+        ${renderAlertHead("error", "Could not load incoming bookings")}
+        <div class="sp-alert__detail">${state.incomingError}</div>
+      </div>`;
+    } else if (rows.length === 0) {
+      bodyHtml = html`<p class="u-muted" id="host-incoming-empty" style="margin: 0; font-size: 0.88rem;">
+        No ${state.incomingStatus === "ALL" ? "" : `${state.incomingStatus.toLowerCase()} `}bookings on your listings yet.
+      </p>`;
+    } else {
+      bodyHtml = html`<div class="sp-host-incoming__list" id="host-incoming-list">
+        ${rows.map(
+          (b) => html`<article class="sp-host-incoming__row" data-incoming-booking-id="${b.booking_id}">
+            <div class="sp-host-incoming__main">
+              <div class="sp-host-incoming__title-row">
+                <strong>${b.listing_title}</strong>
+                <span class="sp-chip">${b.slot_label}</span>
+                ${renderStatusChip(b.status)}
+                ${b.negotiated ? html`<span class="sp-chip sp-chip--info">Negotiated</span>` : ""}
+              </div>
+              <div class="sp-host-incoming__meta">
+                <span class="u-mono">${formatLocalDateTime(b.start_time, DISPLAY_TZ, false)} -> ${formatLocalDateTime(b.end_time, DISPLAY_TZ, false)}</span>
+                <span>·</span>
+                <span class="sp-chip">${b.vehicle_type}</span>
+                <span class="u-mono" style="font-weight: 600;">${b.plate}</span>
+                <span>·</span>
+                <span>Renter: <strong>${b.renter_display || "Driver"}</strong></span>
+              </div>
+            </div>
+            <div class="sp-host-incoming__rate u-mono">
+              ${b.rate_snapshot != null ? `${formatRs(b.rate_snapshot)}/h` : "Lot tariff"}
+            </div>
+          </article>`
+        )}
+      </div>`;
+    }
+
+    setSafeHtml(
+      incomingEl,
+      html`<div class="sp-host-incoming__head">
+          <div class="u-stack" style="gap: 2px;">
+            <span class="sp-host-earnings__label">Incoming Bookings</span>
+            <strong style="font-size: 1rem;">Driver reservations on your spots</strong>
+          </div>
+          <div class="sp-host-incoming__filters" role="group" aria-label="Filter incoming bookings by status">
+            ${filterChips}
+          </div>
+        </div>
+        ${bodyHtml}`
+    );
+
+    incomingEl.querySelectorAll("[data-incoming-status]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextStatus = btn.getAttribute("data-incoming-status") || "ALL";
+        if (nextStatus === state.incomingStatus && !state.incomingLoading) return;
+        state.incomingStatus = nextStatus;
+        loadIncomingBookings();
+      });
+    });
+  };
+
+  const loadIncomingBookings = async () => {
+    if (!mounted) return;
+    incomingAbortCtrl?.abort();
+    incomingAbortCtrl = new AbortController();
+    const signal = AbortSignal.any
+      ? AbortSignal.any([ctx.signal, pageAbortCtrl.signal, incomingAbortCtrl.signal])
+      : incomingAbortCtrl.signal;
+
+    state.incomingLoading = true;
+    state.incomingError = null;
+    renderIncomingBookings();
+    try {
+      const list = await getMyListingBookings(
+        {
+          status: state.incomingStatus === "ALL" ? undefined : state.incomingStatus,
+          limit: 50,
+        },
+        signal
+      );
+      if (!mounted || signal.aborted) return;
+      state.incomingBookings = Array.isArray(list) ? list : [];
+      state.incomingError = null;
+    } catch (err) {
+      if (!mounted || err?.name === "AbortError" || signal.aborted) return;
+      state.incomingError = err?.detail || "Please try refreshing.";
+    } finally {
+      if (mounted && !signal.aborted) {
+        state.incomingLoading = false;
+        renderIncomingBookings();
+      }
+    }
   };
 
   const updateCountdowns = () => {
@@ -289,7 +566,7 @@ export async function mount(container, ctx) {
       setSafeHtml(
         errorEl,
         html`<div class="sp-alert sp-alert--error" role="alert">
-          <div class="sp-alert__title">${state.errorBanner.title}</div>
+          ${renderAlertHead("error", state.errorBanner.title)}
           <div class="sp-alert__detail">${state.errorBanner.detail}</div>
         </div>`
       );
@@ -369,7 +646,7 @@ export async function mount(container, ctx) {
 
           ${l.status === "REJECTED" && l.rejection_reason
             ? html`<div class="sp-alert sp-alert--error" role="status" data-rejection-banner="${l.id}">
-                <div class="sp-alert__title">Rejected by Admin</div>
+                ${renderAlertHead("error", "Rejected by Admin")}
                 <div class="sp-alert__detail">${l.rejection_reason}</div>
               </div>`
             : ""}
@@ -533,6 +810,7 @@ export async function mount(container, ctx) {
           setSafeHtml(
             errMount,
             html`<div class="sp-alert sp-alert--error" role="alert">
+              ${renderAlertHead("error")}
               <div class="sp-alert__detail">${modalError}</div>
             </div>`
           );
@@ -548,7 +826,7 @@ export async function mount(container, ctx) {
         <p>Unused listings are permanently deleted. If bookings or offers exist, the listing is paused to preserve audit history.</p>
       </div>`,
       footer: html`<button type="button" class="sp-btn" data-modal-close>Cancel</button>
-        <button type="button" class="sp-btn sp-btn--danger" id="host-delete-confirm-btn">Remove Listing</button>`,
+        <button type="button" class="sp-btn sp-btn--ink" id="host-delete-confirm-btn">Remove Listing</button>`,
       onClose: () => {
         activeModalRef = null;
       },
@@ -752,15 +1030,26 @@ export async function mount(container, ctx) {
   const loadData = async ({ animate = true } = {}) => {
     if (!mounted) return;
     if (refreshBtn) refreshBtn.disabled = true;
+    const signal = AbortSignal.any
+      ? AbortSignal.any([ctx.signal, pageAbortCtrl.signal])
+      : ctx.signal;
     try {
       const earningsPromise = state.earningsEndpointMissing
         ? Promise.reject(new Error("skipped"))
-        : getMyEarnings(ctx.signal);
-      const [listingsResult, earningsResult] = await Promise.allSettled([
-        getMyListings(ctx.signal),
+        : getMyEarnings(signal);
+      const incomingPromise = getMyListingBookings(
+        {
+          status: state.incomingStatus === "ALL" ? undefined : state.incomingStatus,
+          limit: 50,
+        },
+        signal
+      );
+      const [listingsResult, earningsResult, incomingResult] = await Promise.allSettled([
+        getMyListings(signal),
         earningsPromise,
+        incomingPromise,
       ]);
-      if (!mounted || ctx.signal.aborted) return;
+      if (!mounted || signal.aborted) return;
 
       if (listingsResult.status === "fulfilled") {
         state.listings = Array.isArray(listingsResult.value) ? listingsResult.value : [];
@@ -782,8 +1071,17 @@ export async function mount(container, ctx) {
         state.earningsSupported = false;
       }
 
+      state.incomingLoading = false;
+      if (incomingResult.status === "fulfilled") {
+        state.incomingBookings = Array.isArray(incomingResult.value) ? incomingResult.value : [];
+        state.incomingError = null;
+      } else if (incomingResult.reason?.name !== "AbortError") {
+        state.incomingError = incomingResult.reason?.detail || "Please try refreshing.";
+      }
+
       state.loading = false;
       renderEarnings();
+      renderIncomingBookings();
       renderListings({ animate });
     } finally {
       if (refreshBtn && mounted) refreshBtn.disabled = false;
@@ -798,9 +1096,7 @@ export async function mount(container, ctx) {
   ctx.signal.addEventListener(
     "abort",
     () => {
-      mounted = false;
-      stopTimers();
-      activeModalRef?.close();
+      unmount();
     },
     { once: true }
   );

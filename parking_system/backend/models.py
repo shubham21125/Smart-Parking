@@ -344,6 +344,9 @@ class Booking(Base):
 class Payment(Base):
     """Payment record for a completed parking session."""
     __tablename__ = "payments"
+    __table_args__ = (
+        UniqueConstraint("booking_id", name="uq_payments_booking_id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     booking_id = Column(Integer, ForeignKey("bookings.id"), nullable=False)

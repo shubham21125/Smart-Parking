@@ -1,7 +1,7 @@
 # WEB SPEC: SmartPark custom frontend (HTML + SCSS + JS + GSAP)
 
 ## 1. Goals
-A polished, animated, responsive web app in the "Midnight Garage" design language (see UI_SPEC.md sections 3 and 5 and frontend/theme.py for the exact tokens), talking to the existing FastAPI backend. Same features as the Streamlit app, better UX: live webcam QR scanning, smooth GSAP animation, instant UI updates without page reloads.
+A polished, animated, responsive web app in the "Edition Blue" design language (see Section 4 below, superseding Green Ledger and UI_SPEC.md section 3 tokens), talking to the existing FastAPI backend. Same features as the Streamlit app, better UX: live webcam QR scanning, smooth GSAP animation, instant UI updates without page reloads.
 
 ## 2. Hard constraints
 - Do NOT change business rules, vision code, tests, seed logic or any API contract. The only allowed backend change: mount the built frontend as static files in backend/main.py (after all API routes) so one server serves everything. Any other backend need goes in the plan as a question.
@@ -24,12 +24,26 @@ A polished, animated, responsive web app in the "Midnight Garage" design languag
 - Backend serves web/dist at "/" via StaticFiles (html=True), mounted last. run_all.py starts the backend only (plus an optional --dev flag that also starts Vite). If web/dist is missing, run_all.py prints the exact build command (cd web && npm install && npm run build). The old Streamlit frontend stays available behind a --legacy flag until W6.
 - docs/API_CONTRACT.md: generated from the real backend (endpoint, method, auth, request, response, errors). The frontend must follow it.
 
-## 4. Design system (Green Ledger — supersedes UI_SPEC.md section 3 palette for the web app)
-Note: This "Green Ledger" light palette (white page, black sidebar/hero/viewports, green brand) supersedes the dark palette in UI_SPEC.md for the web app.
-Colors: bg-0 #F5F7F6 (page), surface #FFFFFF, surface-2 #EEF2F0, border #DDE4E0, text #0B0F0D, muted #56655D; ink (black surfaces: sidebar, hero, camera frame, scanner viewport) #0A0D0C, ink-text #E9F0EC, ink-muted #8FA39A, ink-border #1D2623; brand #15803D, brand-hover #166534, brand-bright #22C55E, brand-soft #DCFCE7, brand gradient 135deg #166534 to #22C55E (decorative only; buttons use solid brand with white text; never put white text on brand-bright); vacant #16A34A / soft #DCFCE7 / text #166534, occupied #DC2626 / soft #FEE2E2 / text #991B1B, reserved #D97706 / soft #FEF3C7 / text #92400E, maintenance #6B7280 / soft #E5E7EB / text #374151, info #0B0F0D / soft #EEF2F0. Chart colorway #15803D #0B0F0D #22C55E #6B7280 #86EFAC #374151; CAR = #0B0F0D, BIKE = #15803D. Red and amber remain strictly for occupied/error/reserved warnings; green serves as the primary brand and vacant/success color; info/neutral uses ink #0B0F0D on soft #EEF2F0 with no blue in the UI (with status always paired with an icon or label, never color alone). Shadows: soft neutral layered shadows for light surfaces (no neon glows on white) and a restrained green glow only on black surfaces.
-Radius 14 cards, 10 inputs/buttons, 999 chips. Spacing 4/8/12/16/24/32. Inter for UI, JetBrains Mono for numbers, IDs, plates and timestamps.
-BRAND_NAME constant "SmartPark" in src/config.js, with the inline SVG logo mark (parking "P" in a rounded square).
-Layout: fixed black sidebar (collapsible to icons) on desktop, bottom tab bar or slide-over drawer on mobile (<= 768 px), light top bar with page title, backend-status dot and the user menu.
+## 4. Design system (Edition Blue — supersedes Green Ledger and UI_SPEC.md section 3)
+Note: This **"Edition Blue"** monochrome-blue editorial palette supersedes the earlier **Green Ledger** palette (and UI_SPEC.md section 3) across the entire custom web frontend.
+
+Allowed Colors ONLY (defined once in `web/src/styles/abstracts/_tokens.scss`; zero color literals outside `_tokens.scss`):
+- `mist` `#EDE8F5` | `soft` `#ADBBDA` | `slate` `#8697C4` | `mid` `#7091E6` | `blue` `#3D52A0` | `white` `#FFFFFF` | `ink` `#212D58` (darkened shade of blue, same hue) | `transparent`.
+- Colors may only be mixed with `transparent` (alpha). Never mix two colors or introduce gray, black, red, amber, or green hues.
+
+Token Mapping & Surface Feel (Shopify Editions aesthetic):
+- `bg-0` = `mist` (`#EDE8F5`), `surface` = `white` (`#FFFFFF`), `surface-2` = `mist`, `border` = `soft` (`#ADBBDA`), `text` = `ink` (`#212D58`), `muted` = `blue` (`#3D52A0`, 5.99:1 on `mist`, 7.21:1 on `white`), `brand` = `blue`, `brand-hover` = `ink`, `brand-soft` = `soft`, `accent-light` = `mid` (`#7091E6`).
+- Cards: rounded `18px` (`16–20 px`) radius (`10 px` controls/inputs, `999 px` chips), soft diffuse blue-tinted shadows (`rgba` of `blue` at low alpha), generous spacing `4/8/12/16/24/32`. Home hero features a `mist`-to-`soft` gradient with `ink` & `blue` text and a large Light (`Inter 300`) display headline with tight tracking. Inter for UI, JetBrains Mono for numbers, IDs, plates, and timestamps.
+- Layout & Controls: Fixed solid `blue` desktop sidebar and mobile bottom tab bar with `white` text, active item as a `white` pill with `blue` text, hover as `ink` fill with `white` text, and `2 px` `white` focus ring with offset (`blue` focus ring elsewhere). Top bar `white`. Primary button solid `blue` with `white` text (hover `ink`); secondary `white` with `blue` border; ghost `transparent` with `blue` text; disabled `soft` background with `blue` text at reduced alpha. Content links `blue` and underlined. White text is allowed only on `blue` or `ink`. Destructive triggers (cancel booking, reject, delete) use an outline button with an icon paired with a confirm modal whose confirm button is solid `ink`.
+- Status Without Hue (grayscale distinguishable via icon + label + border/fill):
+  - `VACANT`: `white` fill, `2 px` solid `blue` border, check icon, label, gentle `mid` breathing glow.
+  - `OCCUPIED`: solid `blue` fill, `white` text, car icon, label.
+  - `RESERVED`: `soft` fill, dashed `blue` border, clock icon, `ink` text, label.
+  - `MAINTENANCE`: `mist` fill with diagonal `slate` hazard stripes, wrench icon, `ink` text, label.
+  - `GRANTED`: solid `blue` chip with check icon (`#3D52A0` / `#FFFFFF`), barrier SVG arm `blue` with `mid` ripple ring. `DENIED`: `white` chip with dashed `blue` border, X icon, bold `ink` text, barrier SVG shake + dashed `ink` ring.
+  - Alerts & Toasts (`success` / `info` / `warning` / `error`): `white` background with a `6 px` left bar (`blue`, `mid`, `slate`, `ink` respectively), icon, and visible prefix (`Success:`, `Info:`, `Warning:`, `Error:`).
+  - Listing & Negotiation Badges: `APPROVED` (`blue` solid + `white` + check), `PENDING` (`soft` + dashed `blue` + `ink` + clock), `REJECTED` (`white` + dashed `ink` + bold `ink` + x), `PAUSED` (`mist` + `slate` border + `ink` + pause), `Negotiable` (`mist` + `blue` border + `ink` + tag).
+- Charts & Map: Chart series `blue`, `mid`, `slate`, `soft` in order (series < 3:1 vs `white` get a `1.5 px` `blue` outline) distinguished by dash, point shape, and canvas patterns (`CAR` = solid `blue`, `BIKE` = `mid` with diagonal hatch). Leaflet tiles use reduced-saturation CSS filter while markers, accuracy/radius circles, popups, tooltips, and compass radar use tokens only. `BRAND_NAME` `"SmartPark"` in `src/config.js`; logo mark & `/favicon.svg` in `blue` (`#3D52A0`) and `white` (`#FFFFFF`). Skeleton shimmer in `soft`/`mist`; ambient mesh in faint `mid` tint. PDF receipts stay neutral.
 
 ## 5. GSAP animation catalog (every animation is a function in src/animations/, reusable, and reduced-motion aware)
 Global: route transition (outgoing fades and slides 12 px, incoming staggers its sections in); slow drifting gradient-mesh background (transform/opacity only); custom focus and press feedback on buttons (scale 0.97); optional magnetic hover on primary CTAs (desktop only, subtle); smooth scroll reveal with ScrollTrigger for long pages.

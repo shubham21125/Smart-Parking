@@ -7,6 +7,12 @@
   box-shadow: 0 0 0 4px var(--focus-ring);
 }
 
+@mixin focus-ring-light {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring-light);
+}
+
 @mixin card-surface($elevated: false) {
   @if $elevated {
     background: var(--surface);

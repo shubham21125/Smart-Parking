@@ -17,6 +17,7 @@ import { renderPageHeader } from "../ui/pageHeader.js";
 import { renderStepper } from "../ui/stepper.js";
 import { renderTabs, bindTabs } from "../ui/tabs.js";
 import { renderStatusChip } from "../ui/statusChip.js";
+import { renderAlertHead } from "../ui/alert.js";
 import { mountQrScanner } from "../ui/qrScanner.js";
 import { iconSvg } from "../ui/icons.js";
 import { animateStepperProgress, animateStepPanelIn } from "../animations/bookSlot.js";
@@ -37,6 +38,44 @@ const createdBlobUrls = new Set();
 
 function stepPct(step) {
   return Math.round(((Math.max(1, Math.min(4, step)) - 1) / 3) * 100);
+}
+
+function extractTariffDisplay(lines = []) {
+  const arr = Array.isArray(lines) ? lines : [];
+  let firstRate = null;
+  let addlRate = null;
+  let capAmt = null;
+  let isGraceOnly = false;
+  let isLotBike = false;
+
+  for (const rawLine of arr) {
+    const line = String(rawLine || "");
+    if (/Grace period/i.test(line)) isGraceOnly = true;
+    const mFirst = line.match(/First hour(?:\s*\([^)]+\))?:\s*Rs\s+(\d+(?:\.\d+)?)/i);
+    if (mFirst) firstRate = Number(mFirst[1]);
+    const mAddl = line.match(/Additional\s+\d+\s+started hour\(s\)\s+@\s*Rs\s+(\d+(?:\.\d+)?)/i);
+    if (mAddl) addlRate = Number(mAddl[1]);
+    const mCap = line.match(/24h block\(s\)\s+@\s*Rs\s+(\d+(?:\.\d+)?)/i);
+    if (mCap) capAmt = Number(mCap[1]);
+    if (/Bike discount\s*\(0\.5x/i.test(line)) isLotBike = true;
+  }
+
+  if (firstRate != null && addlRate != null && firstRate === addlRate) {
+    return `${formatRs(firstRate)}/h (Marketplace rate)`;
+  }
+  if (firstRate != null && addlRate != null) {
+    return `Lot tariff (${formatRs(firstRate)} 1st hr, ${formatRs(addlRate)}/h addl${isLotBike ? ", Bike 0.5x" : ""})`;
+  }
+  if (firstRate != null) {
+    return `${formatRs(firstRate)}/h${isLotBike ? " (Bike 0.5x)" : ""}`;
+  }
+  if (capAmt != null) {
+    return `Daily cap ${formatRs(capAmt)}/24h`;
+  }
+  if (isGraceOnly) {
+    return "Grace period (Rs 0)";
+  }
+  return "Calculated by server tariff";
 }
 
 function revokeAllBlobs() {
@@ -175,7 +214,7 @@ export function mount(container, ctx) {
         <div id="exit-scan-status-area">
           ${state.scanAlert
             ? html`<div class="sp-alert sp-alert--error" role="alert" id="exit-scan-error-alert">
-                <div class="sp-alert__title">${state.scanAlert.title}</div>
+                ${renderAlertHead("error", state.scanAlert.title)}
                 <div class="sp-alert__detail">${state.scanAlert.detail}</div>
                 <div style="margin-top: 12px;">
                   <button type="button" class="sp-btn sp-btn--primary sp-btn--sm" id="exit-retry-scan-btn">
@@ -238,6 +277,10 @@ export function mount(container, ctx) {
         <div class="sp-summary-item">
           <span class="sp-summary-item__label">Stay Duration</span>
           <span class="sp-summary-item__value u-mono">${bd.duration_minutes} minutes</span>
+        </div>
+        <div class="sp-summary-item sp-book-full">
+          <span class="sp-summary-item__label">Applied Tariff Rate</span>
+          <span class="sp-summary-item__value u-mono" id="exit-rate-summary">${extractTariffDisplay(lines)}</span>
         </div>
       </div>
 
@@ -389,7 +432,7 @@ export function mount(container, ctx) {
 
       ${state.payAlert
         ? html`<div class="sp-alert sp-alert--error" role="alert" id="exit-pay-alert" style="margin-bottom: 16px;">
-            <div class="sp-alert__title">${state.payAlert.title}</div>
+            ${renderAlertHead("error", state.payAlert.title)}
             <div class="sp-alert__detail">${state.payAlert.detail}</div>
           </div>`
         : ""}
@@ -466,6 +509,12 @@ export function mount(container, ctx) {
         : ""}
 
       <div class="sp-summary-list" style="margin-bottom: 16px;">
+        ${pay
+          ? html`<div class="sp-summary-item">
+              <span class="sp-summary-item__label">Payment Reference</span>
+              <span class="sp-summary-item__value u-mono" id="exit-payment-ref">PAY-${pay.payment_id}</span>
+            </div>`
+          : ""}
         <div class="sp-summary-item">
           <span class="sp-summary-item__label">Amount</span>
           <span class="sp-summary-item__value u-mono">${formatRs(totalShown)}</span>
@@ -484,6 +533,14 @@ export function mount(container, ctx) {
             Base ${formatRs(pay ? pay.base_fee : ex.breakdown?.base_fee)} · Overstay ${formatRs(pay ? pay.overstay_fee : ex.breakdown?.overstay_fee)}
           </span>
         </div>
+        ${pay && Number(pay.commission_pct_snapshot || 0) > 0
+          ? html`<div class="sp-summary-item sp-book-full">
+              <span class="sp-summary-item__label">Marketplace Split</span>
+              <span class="sp-summary-item__value u-mono">
+                Platform Fee (${pay.commission_pct_snapshot}%): ${formatRs(pay.platform_fee)} · Owner Earning: ${formatRs(pay.owner_earning)}
+              </span>
+            </div>`
+          : ""}
       </div>
 
       <div class="sp-exit-actions">
@@ -598,7 +655,7 @@ export function mount(container, ctx) {
     setSafeHtml(
       area,
       html`<div class="sp-alert sp-alert--error" role="alert" id="exit-scan-error-alert">
-        <div class="sp-alert__title">${state.scanAlert.title}</div>
+        ${renderAlertHead("error", state.scanAlert.title)}
         <div class="sp-alert__detail">${state.scanAlert.detail}</div>
         <div style="margin-top: 12px;">
           <button type="button" class="sp-btn sp-btn--primary sp-btn--sm" id="exit-retry-scan-btn">
@@ -731,6 +788,13 @@ export function mount(container, ctx) {
       e.preventDefault();
       if (state.submittingPay || !state.exitData) return;
 
+      const paySubmitEl = wizardCardEl.querySelector("#exit-pay-submit-btn");
+      const lockPayButtonsSync = () => {
+        if (paySubmitEl) paySubmitEl.disabled = true;
+        const backBtnEl = wizardCardEl.querySelector("#exit-back-breakdown-btn");
+        if (backBtnEl) backBtnEl.disabled = true;
+      };
+
       state.payAlert = null;
 
       if (state.payMethod === "MOCK_UPI") {
@@ -748,6 +812,7 @@ export function mount(container, ctx) {
         state.payFieldErrors = {};
 
         state.submittingPay = true;
+        lockPayButtonsSync();
         renderCurrentStep();
         if (activeCtrl) activeCtrl.abort();
         activeCtrl = new AbortController();
@@ -843,6 +908,7 @@ export function mount(container, ctx) {
 
       state.payFieldErrors = {};
       state.submittingPay = true;
+      lockPayButtonsSync();
       renderCurrentStep();
 
       if (activeCtrl) activeCtrl.abort();

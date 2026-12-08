@@ -1,6 +1,7 @@
 import { DISPLAY_TZ } from "../config.js";
 import { html, raw } from "../utils/escape.js";
 import { setSafeHtml } from "../utils/dom.js";
+import { formatRs } from "../utils/money.js";
 import {
   formatLocalDateTime,
   formatTimeWindow,
@@ -23,6 +24,7 @@ import { renderPageHeader } from "../ui/pageHeader.js";
 import { renderStepper } from "../ui/stepper.js";
 import { renderSlotCard } from "../ui/slotCard.js";
 import { renderStatusChip } from "../ui/statusChip.js";
+import { renderAlertHead } from "../ui/alert.js";
 import { renderTicketCard } from "../ui/ticketCard.js";
 import { renderSkeleton } from "../ui/skeleton.js";
 import { renderEmptyState } from "../ui/emptyState.js";
@@ -305,13 +307,17 @@ export async function mount(container, ctx) {
       if (sel && sel.status === "MAINTENANCE" && state.step === 1) {
         state.selectedSlotId = null;
       }
-      renderWizard();
+      if (!silent || state.step === 1) {
+        renderWizard();
+      }
       return state.slots;
     } catch (err) {
       if (!mounted || err?.name === "AbortError") return [];
       state.slotsLoading = false;
       state.slotsError = err?.detail || "Could not load slots.";
-      renderWizard();
+      if (!silent || state.step === 1) {
+        renderWizard();
+      }
       return [];
     }
   };
@@ -346,7 +352,7 @@ export async function mount(container, ctx) {
       tabindex="-1"
       style="margin-bottom: var(--sp-4);"
     >
-      <div class="sp-alert__title">${state.stepAlert.title}</div>
+      ${renderAlertHead("error", state.stepAlert.title)}
       ${state.stepAlert.detail
         ? html`<div class="sp-alert__detail">Server detail: ${state.stepAlert.detail}</div>`
         : ""}
@@ -377,7 +383,7 @@ export async function mount(container, ctx) {
     }
     if (state.slotsError && state.slots.length === 0) {
       return html`<div class="sp-alert sp-alert--error" role="alert">
-        <div class="sp-alert__title">Failed to load parking slots.</div>
+        ${renderAlertHead("error", "Failed to load parking slots.")}
         <div class="sp-alert__detail">${state.slotsError}</div>
         <div class="sp-alert__actions">
           <button type="button" class="sp-btn sp-btn--sm" id="book-retry-slots-btn">Retry</button>
@@ -974,6 +980,8 @@ export async function mount(container, ctx) {
           tone: "success",
         });
 
+        state.bookings = [booking, ...state.bookings.filter((x) => x.id !== booking.id)];
+        renderBookings();
         goToStep(4, { alert: null, errors: {} });
         refreshSlots({ silent: true });
         refreshBookings({ silent: true });
@@ -1078,6 +1086,15 @@ export async function mount(container, ctx) {
           html`<div class="sp-ticket__qr-stage sp-ticket__qr-stage--modal">
               <img class="sp-ticket__qr-img" src="${modalBlobUrl}" width="420" height="420" alt="Booking #${booking.id} QR" />
             </div>
+            ${booking.listing_title
+              ? html`<div style="font-weight: 700; font-size: 0.94rem;">
+                  ${booking.listing_title}
+                  ${booking.rate_snapshot != null ? html` · <span class="u-mono">${formatRs(booking.rate_snapshot)}/h</span>` : ""}
+                </div>`
+              : ""}
+            ${booking.address_private
+              ? html`<div style="font-size: 0.84rem;">Exact address (private): <strong>${booking.address_private}</strong></div>`
+              : ""}
             <div class="u-mono" style="font-size: 0.9rem; font-weight: 700;">
               Slot ${booking.slot_label} (Zone ${booking.zone}) &middot; ${booking.vehicle_number}
             </div>
@@ -1102,7 +1119,7 @@ export async function mount(container, ctx) {
         setSafeHtml(
           stage,
           html`<div class="sp-alert sp-alert--error" role="alert">
-            <div class="sp-alert__title">Could not load QR image.</div>
+            ${renderAlertHead("error", "Could not load QR image.")}
             <div class="sp-alert__detail">${err?.detail || "Request failed."}</div>
           </div>`
         );
@@ -1120,7 +1137,7 @@ export async function mount(container, ctx) {
         <p class="u-muted" style="font-size: 0.84rem;">This immediately releases the bay for other drivers and cannot be undone.</p>
       </div>`,
       footer: html`<button type="button" class="sp-btn" data-modal-close>Keep Reservation</button>
-        <button type="button" class="sp-btn sp-btn--danger" id="book-confirm-cancel-btn">
+        <button type="button" class="sp-btn sp-btn--ink" id="book-confirm-cancel-btn">
           <span>Yes, Cancel Booking</span>
         </button>`,
       onClose: () => {
@@ -1186,7 +1203,7 @@ export async function mount(container, ctx) {
       setSafeHtml(
         listEl,
         html`<div class="sp-alert sp-alert--error" role="alert">
-          <div class="sp-alert__title">Failed to load My Bookings.</div>
+          ${renderAlertHead("error", "Failed to load My Bookings.")}
           <div class="sp-alert__detail">${state.bookingsError}</div>
         </div>`
       );
@@ -1232,8 +1249,21 @@ export async function mount(container, ctx) {
                   <span>Check out</span>
                 </a>`
               : "";
+          const isPrivate = b.rate_snapshot != null;
+          const listingType = b.listing_title ? (isPrivate ? "PRIVATE" : "MANAGED_LOT") : "";
+          const rateText = isPrivate
+            ? `${formatRs(b.rate_snapshot)}/h`
+            : b.listing_title
+              ? "Lot tariff"
+              : "";
+          const addressPrivate =
+            isPrivate && (isReserved || isActive) && b.address_private ? b.address_private : "";
           return renderTicketCard({
             bookingId: b.id,
+            listingTitle: b.listing_title || "",
+            listingType,
+            rateText,
+            addressPrivate,
             slotLabel: b.slot_label,
             zone: b.zone,
             vehicleNumber: b.vehicle_number,

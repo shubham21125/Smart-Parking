@@ -43,6 +43,28 @@ if (typeof window !== "undefined") {
   });
 }
 
+function createDiagonalHatchPattern(bgColor, stripeColor, canvasEl) {
+  if (typeof document === "undefined") return bgColor;
+  const targetCtx = canvasEl?.getContext?.("2d");
+  if (!targetCtx || typeof targetCtx.createPattern !== "function") return bgColor;
+  const tile = document.createElement("canvas");
+  tile.width = 10;
+  tile.height = 10;
+  const tctx = tile.getContext("2d");
+  if (!tctx) return bgColor;
+  tctx.fillStyle = bgColor;
+  tctx.fillRect(0, 0, 10, 10);
+  tctx.strokeStyle = stripeColor;
+  tctx.lineWidth = 2.2;
+  tctx.beginPath();
+  tctx.moveTo(-2, 10);
+  tctx.lineTo(10, -2);
+  tctx.moveTo(0, 12);
+  tctx.lineTo(12, 0);
+  tctx.stroke();
+  return targetCtx.createPattern(tile, "repeat") || bgColor;
+}
+
 export function resolveChartTokens() {
   const cs =
     typeof window !== "undefined" && document?.documentElement
@@ -53,9 +75,18 @@ export function resolveChartTokens() {
     return val || fallback;
   };
   return {
+    white: read("--white", ""),
+    mist: read("--mist", ""),
+    soft: read("--soft", ""),
+    slate: read("--slate", ""),
+    mid: read("--mid", ""),
+    blue: read("--blue", ""),
+    ink: read("--ink", ""),
     chart1: read("--chart-1", ""),
     chart2: read("--chart-2", ""),
+    chart3: read("--chart-3", ""),
     chart4: read("--chart-4", ""),
+    chart5: read("--chart-5", ""),
     chart6: read("--chart-6", ""),
     areaFill: read("--chart-area-fill", ""),
     surface: read("--surface", ""),
@@ -90,7 +121,13 @@ export function getActiveChartMetadata() {
       datasets: (chart.data?.datasets || []).map((ds) => ({
         label: ds.label || "",
         dataCount: Array.isArray(ds.data) ? ds.data.length : 0,
-        backgroundColor: ds.backgroundColor,
+        backgroundColor: Array.isArray(ds._spMetaColors)
+          ? [...ds._spMetaColors]
+          : Array.isArray(ds.backgroundColor)
+            ? ds.backgroundColor.map((c, idx) => (typeof c === "string" ? c : ds._spMetaColors?.[idx] || ""))
+            : typeof ds.backgroundColor === "string"
+              ? ds.backgroundColor
+              : ds._spMetaColors || "",
         borderColor: ds.borderColor,
         borderWidth: ds.borderWidth ?? 0,
       })),
@@ -204,8 +241,8 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "bar",
             label: "Revenue (Rs)",
             data: daily.map((d) => d.revenue_rs),
-            backgroundColor: t.chart1,
-            borderColor: t.chart2,
+            backgroundColor: t.blue,
+            borderColor: t.ink,
             borderWidth: 1.5,
             borderRadius: 4,
             yAxisID: "yRev",
@@ -215,8 +252,8 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "line",
             label: "Bookings",
             data: daily.map((d) => d.bookings),
-            borderColor: t.chart2,
-            backgroundColor: t.chart2,
+            borderColor: t.mid,
+            backgroundColor: t.mid,
             borderWidth: 2,
             borderDash: [6, 4],
             pointStyle: "rectRot",
@@ -268,8 +305,8 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "bar",
             label: "Arrivals",
             data: hourly.map((h) => h.arrivals),
-            backgroundColor: t.chart6,
-            borderColor: t.chart2,
+            backgroundColor: t.blue,
+            borderColor: t.ink,
             borderWidth: 1.5,
             borderRadius: 4,
             yAxisID: "yCount",
@@ -279,8 +316,8 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "line",
             label: "Avg Occupancy %",
             data: hourly.map((h) => h.avg_occupancy_pct),
-            borderColor: t.chart1,
-            backgroundColor: t.chart1,
+            borderColor: t.mid,
+            backgroundColor: t.mid,
             borderWidth: 2.5,
             borderDash: [5, 3],
             pointStyle: "triangle",
@@ -331,8 +368,8 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "bar",
             label: "Revenue (Rs)",
             data: weekday.map((w) => w.revenue_rs),
-            backgroundColor: t.chart1,
-            borderColor: t.chart2,
+            backgroundColor: t.blue,
+            borderColor: t.ink,
             borderWidth: 1.5,
             borderRadius: 4,
             yAxisID: "yRev",
@@ -342,8 +379,8 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "line",
             label: "Bookings",
             data: weekday.map((w) => w.bookings),
-            borderColor: t.chart2,
-            backgroundColor: t.chart2,
+            borderColor: t.mid,
+            backgroundColor: t.mid,
             borderWidth: 2,
             borderDash: [8, 3],
             pointStyle: "circle",
@@ -521,4 +558,50 @@ export function renderAllAdminCharts(analytics, canvasMap) {
       options: opts,
     });
   }
+}
+
+export function renderHostEarningsChart(last30Days, canvasEl) {
+  if (!canvasEl) return null;
+  const t = resolveChartTokens();
+  const reduced = isReducedMotion();
+  const rows = Array.isArray(last30Days) ? last30Days : [];
+  const opts = baseCartesianOptions(t, reduced);
+  opts.animation = reduced ? false : { duration: 420 };
+  opts.plugins.tooltip.callbacks = {
+    title: (items) => {
+      const idx = items?.[0]?.dataIndex;
+      const point = idx != null ? rows[idx] : null;
+      return point ? String(point.date || "") : "";
+    },
+    label: (ctx) => {
+      const point = rows[ctx.dataIndex];
+      if (!point) return formatRs(ctx.parsed.y);
+      return `Net: ${formatRs(point.net)} | Gross: ${formatRs(point.gross)} | Fee: ${formatRs(point.platform_fee)}`;
+    },
+  };
+  opts.scales.y = {
+    type: "linear",
+    beginAtZero: true,
+    title: { display: true, text: "Net Earnings (Rs)", color: t.muted, font: { family: t.fontSans, size: 11 } },
+    ticks: { color: t.muted, callback: (v) => formatRs(v), font: { family: t.fontMono, size: 11 } },
+    grid: { color: t.grid },
+  };
+
+  return createOrReplaceChart("host_earnings_30d", canvasEl, {
+    type: "bar",
+    data: {
+      labels: rows.map((p) => String(p.date || "").slice(5)),
+      datasets: [
+        {
+          label: "Daily Net Earnings (Rs)",
+          data: rows.map((p) => Number(p.net || 0)),
+          backgroundColor: t.areaFill,
+          borderColor: t.chart1,
+          borderWidth: 1.5,
+          borderRadius: 4,
+        },
+      ],
+    },
+    options: opts,
+  });
 }

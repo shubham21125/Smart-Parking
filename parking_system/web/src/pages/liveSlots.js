@@ -11,6 +11,7 @@ import { renderCard } from "../ui/card.js";
 import { renderSlotCard, updateSlotCardInPlace } from "../ui/slotCard.js";
 import { renderStatusChip } from "../ui/statusChip.js";
 import { renderButton } from "../ui/button.js";
+import { renderAlertHead } from "../ui/alert.js";
 import {
   animateGridFlip,
   animateSlotStatusChange,
@@ -99,6 +100,7 @@ export function mount(container, ctx) {
       })}
 
       <div class="sp-alert sp-alert--error" id="live-offline-banner" hidden role="alert">
+        ${renderAlertHead("error")}
         <div class="u-cluster" style="justify-content: space-between; width: 100%;">
           <span>Cannot reach backend API. Polling will recover automatically once uvicorn is back online.</span>
           ${renderButton({ label: "Retry Now", size: "sm", icon: "refresh", id: "live-retry-btn" })}

@@ -75,6 +75,30 @@
     font-size: 0.95rem;
   }
 
+  &__listing {
+    margin-top: var(--sp-2);
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--text);
+    word-break: break-word;
+  }
+
+  &__address {
+    margin-top: var(--sp-2);
+    padding: 8px 10px;
+    border-radius: var(--radius-ctrl);
+    background: var(--mist);
+    border: 1.5px solid var(--blue);
+    color: var(--ink);
+    font-size: 0.85rem;
+    word-break: break-word;
+  }
+
+  &__address-label {
+    font-weight: 700;
+    color: var(--blue);
+  }
+
   &__window {
     margin-top: var(--sp-1);
     font-family: var(--font-mono);

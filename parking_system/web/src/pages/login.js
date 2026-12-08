@@ -11,6 +11,7 @@ import {
 import { renderPageHeader } from "../ui/pageHeader.js";
 import { renderTabs, bindTabs } from "../ui/tabs.js";
 import { iconSvg } from "../ui/icons.js";
+import { renderAlertHead } from "../ui/alert.js";
 
 let mounted = false;
 let cleanupFns = [];
@@ -126,7 +127,7 @@ export function mount(container, ctx) {
 
           ${currentUser
             ? html`<div class="sp-alert sp-alert--info" style="margin-bottom: var(--sp-4);" role="status">
-                <div class="sp-alert__title">Already signed in as ${currentUser.name}</div>
+                ${renderAlertHead("info", html`Already signed in as ${currentUser.name}`)}
                 <div class="sp-alert__detail">${currentUser.email} (${currentUser.role})</div>
                 <div class="sp-alert__actions">
                   <button type="button" class="sp-btn sp-btn--primary sp-btn--sm" id="auth-continue-btn">
@@ -158,7 +159,7 @@ export function mount(container, ctx) {
                 tabindex="-1"
                 style="margin-bottom: var(--sp-4);"
               >
-                <div class="sp-alert__title">${formBanner.title}</div>
+                ${renderAlertHead(formBanner.tone || "error", formBanner.title)}
                 ${formBanner.detail ? html`<div class="sp-alert__detail">${formBanner.detail}</div>` : ""}
               </div>`
             : ""}

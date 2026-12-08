@@ -1,6 +1,6 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { html } from "../utils/escape.js";
+import { escapeHtml, html } from "../utils/escape.js";
 import { setSafeHtml } from "../utils/dom.js";
 import {
   projectToRadarOffsetsKm,
@@ -42,6 +42,9 @@ export function createMapView(container, initialOptions = {}) {
   let tileErrorCount = 0;
   let recentTileErrors = 0;
   let tileFallbackTimer = null;
+  let noTileLoadedTimer = null;
+  let postLayoutTimer = null;
+  let resizeObserver = null;
   let userMarker = null;
   let accuracyCircle = null;
   let radiusCircle = null;
@@ -92,6 +95,7 @@ export function createMapView(container, initialOptions = {}) {
   );
 
   const rootEl = container.querySelector(".sp-map");
+  const stageEl = container.querySelector(".sp-map__stage");
   const leafletEl = container.querySelector(`#${instanceId}-leaflet`);
   const radarEl = container.querySelector(`#${instanceId}-radar`);
   const badgeEl = container.querySelector("[data-map-badge]");
@@ -101,6 +105,20 @@ export function createMapView(container, initialOptions = {}) {
     if (tileFallbackTimer !== null) {
       window.clearTimeout(tileFallbackTimer);
       tileFallbackTimer = null;
+    }
+  };
+
+  const clearNoTileTimer = () => {
+    if (noTileLoadedTimer !== null) {
+      window.clearTimeout(noTileLoadedTimer);
+      noTileLoadedTimer = null;
+    }
+  };
+
+  const clearPostLayoutTimer = () => {
+    if (postLayoutTimer !== null) {
+      window.clearTimeout(postLayoutTimer);
+      postLayoutTimer = null;
     }
   };
 
@@ -119,7 +137,7 @@ export function createMapView(container, initialOptions = {}) {
   const buildPinDivIcon = (label = "Spot") =>
     L.divIcon({
       className: "sp-map__pin-wrap",
-      html: `<div class="sp-map__pin" aria-label="${String(label).replace(/"/g, "")}"><span class="sp-map__pin-core"></span><span class="sp-map__pin-ring"></span></div>`,
+      html: `<div class="sp-map__pin" aria-label="${escapeHtml(String(label).replace(/"/g, ""))}"><span class="sp-map__pin-core"></span><span class="sp-map__pin-ring"></span></div>`,
       iconSize: [44, 44],
       iconAnchor: [22, 22],
     });
@@ -532,6 +550,16 @@ export function createMapView(container, initialOptions = {}) {
 
   const destroyLeaflet = () => {
     clearFallbackTimer();
+    clearNoTileTimer();
+    clearPostLayoutTimer();
+    if (resizeObserver) {
+      try {
+        resizeObserver.disconnect();
+      } catch {
+        // ignore
+      }
+      resizeObserver = null;
+    }
     if (leafletMap) {
       try {
         leafletMap.off();
@@ -595,6 +623,7 @@ export function createMapView(container, initialOptions = {}) {
       tileLoadCount += 1;
       recentTileErrors = 0;
       clearFallbackTimer();
+      clearNoTileTimer();
     });
 
     tileLayer.on("tileerror", () => {
@@ -626,6 +655,41 @@ export function createMapView(container, initialOptions = {}) {
 
     syncLeafletOverlays();
     updateHud();
+
+    const tileTimeoutMs = Number.isFinite(Number(initialOptions.tileTimeoutMs))
+      ? Math.max(500, Number(initialOptions.tileTimeoutMs))
+      : 6000;
+
+    leafletMap.whenReady(() => {
+      if (destroyed || !leafletMap || mode !== "leaflet") return;
+      leafletMap.invalidateSize(false);
+      clearPostLayoutTimer();
+      postLayoutTimer = window.setTimeout(() => {
+        if (!destroyed && leafletMap && mode === "leaflet") {
+          leafletMap.invalidateSize(false);
+        }
+      }, 420);
+
+      clearNoTileTimer();
+      noTileLoadedTimer = window.setTimeout(() => {
+        if (!destroyed && mode === "leaflet" && tileLoadCount === 0) {
+          switchToRadar("No map tiles loaded within 6 s — interactive compass radar active");
+        }
+      }, tileTimeoutMs);
+    });
+
+    if (typeof ResizeObserver !== "undefined" && (stageEl || leafletEl)) {
+      resizeObserver = new ResizeObserver(() => {
+        if (!destroyed && leafletMap && mode === "leaflet") {
+          const rect = leafletEl.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            leafletMap.invalidateSize(false);
+          }
+        }
+      });
+      resizeObserver.observe(stageEl || leafletEl);
+    }
+
     window.requestAnimationFrame(() => {
       if (!destroyed && leafletMap) leafletMap.invalidateSize(false);
     });

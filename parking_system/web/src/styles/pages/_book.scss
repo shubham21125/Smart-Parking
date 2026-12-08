@@ -126,9 +126,10 @@
   gap: var(--sp-4);
   padding: var(--sp-4);
   border-radius: var(--radius-ctrl);
-  border: 1px solid var(--vacant-border);
-  background: var(--vacant-soft);
-  color: var(--vacant-text);
+  border: 1px solid var(--soft);
+  border-left: 6px solid var(--blue);
+  background: var(--white);
+  color: var(--ink);
   margin-bottom: var(--sp-4);
 
   &__check {

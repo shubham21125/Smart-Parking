@@ -17,15 +17,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--brand-soft);
-    border: 1px solid var(--brand-border);
-    color: var(--brand);
+    background: var(--mist);
+    border: 1.5px solid var(--blue);
+    color: var(--blue);
   }
 
   &--locked &__icon {
-    color: var(--occupied-text);
-    background: var(--occupied-soft);
-    border-color: var(--occupied-border);
+    color: var(--ink);
+    background: var(--soft);
+    border: 2px dashed var(--ink);
   }
 
   &__title {

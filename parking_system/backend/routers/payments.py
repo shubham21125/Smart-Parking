@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from backend.database import get_db
 from backend.models import Booking, BookingStatus, Payment
 from backend.schemas import PaymentOut, PaymentPayRequest
-from backend.services.fee_engine import calculate_fee
+from backend.services.fee_engine import calculate_booking_fee
 from backend.services.payment import process_mock_payment
 from backend.services.receipt import generate_receipt_pdf
 
@@ -39,6 +39,9 @@ def pay_booking(
         paid_at=payment.paid_at,  # type: ignore[arg-type]
         exit_time=booking.exit_time,  # type: ignore[arg-type]
         receipt_url=f"/payments/{payment.id}/receipt",
+        platform_fee=int(payment.platform_fee or 0),
+        owner_earning=int(payment.owner_earning or 0),
+        commission_pct_snapshot=int(booking.commission_pct_snapshot or 0),
     )
 
 
@@ -53,7 +56,10 @@ def get_payment_receipt(
     """Generate and return a PDF receipt for *payment_id*."""
     payment = (
         db.query(Payment)
-        .options(selectinload(Payment.booking).selectinload(Booking.slot))
+        .options(
+            selectinload(Payment.booking).selectinload(Booking.slot),
+            selectinload(Payment.booking).selectinload(Booking.listing),
+        )
         .filter(Payment.id == payment_id)
         .first()
     )
@@ -66,7 +72,7 @@ def get_payment_receipt(
     booking = payment.booking
     entry_dt = booking.entry_time or booking.start_time
     exit_dt = booking.exit_time or payment.paid_at or entry_dt
-    breakdown = calculate_fee(entry_dt, exit_dt, booking.end_time, booking.vehicle_type)
+    breakdown = calculate_booking_fee(booking, entry=entry_dt, exit_dt=exit_dt)
     pdf_bytes = generate_receipt_pdf(booking, breakdown, payment=payment)
 
     return Response(
@@ -87,7 +93,11 @@ def get_booking_receipt(
     """Generate and return a PDF receipt for a completed booking (paid or zero-fee)."""
     booking = (
         db.query(Booking)
-        .options(selectinload(Booking.slot), selectinload(Booking.payments))
+        .options(
+            selectinload(Booking.slot),
+            selectinload(Booking.listing),
+            selectinload(Booking.payments),
+        )
         .filter(Booking.id == booking_id)
         .first()
     )
@@ -105,7 +115,7 @@ def get_booking_receipt(
 
     entry_dt = booking.entry_time or booking.start_time
     exit_dt = booking.exit_time or entry_dt
-    breakdown = calculate_fee(entry_dt, exit_dt, booking.end_time, booking.vehicle_type)
+    breakdown = calculate_booking_fee(booking, entry=entry_dt, exit_dt=exit_dt)
     payment = booking.payments[-1] if booking.payments else None
     pdf_bytes = generate_receipt_pdf(booking, breakdown, payment=payment)
 

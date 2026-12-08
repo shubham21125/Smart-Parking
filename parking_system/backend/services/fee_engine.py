@@ -156,7 +156,7 @@ def calculate_fee(
         overstay_dec = overstay_dec * cfg.bike_multiplier
         base_fee = _ceil_int(base_dec)
         overstay_fee = _ceil_int(overstay_dec)
-        if base_fee > 0 or overstay_fee > 0:
+        if cfg.bike_multiplier != Decimal("1") and (base_fee > 0 or overstay_fee > 0):
             lines.append(
                 f"Bike discount ({cfg.bike_multiplier}x, rounded up): "
                 f"Base Rs {base_fee}, Overstay Rs {overstay_fee}"
@@ -219,3 +219,69 @@ def compute_commission(total_rs: int, commission_pct: int) -> tuple[int, int]:
     fee = _ceil_int(Decimal(int(total_rs)) * Decimal(int(commission_pct)) / Decimal(100))
     fee = min(fee, int(total_rs))
     return fee, int(total_rs) - fee
+
+
+def resolve_daily_cap(rate_snapshot: int, daily_cap_snapshot: int | None) -> Decimal:
+    """Return effective daily cap for a PRIVATE booking (defaults to 8 x rate)."""
+    if daily_cap_snapshot is not None:
+        return Decimal(int(daily_cap_snapshot))
+    return Decimal(int(rate_snapshot) * 8)
+
+
+def build_marketplace_fee_rules(
+    *,
+    rate_snapshot: int,
+    daily_cap_snapshot: int | None = None,
+    base_rules: FeeRules | None = None,
+) -> FeeRules:
+    """
+    Build FeeRules from a PRIVATE booking's locked rate and daily-cap snapshots.
+
+    rate_snapshot already accounts for vehicle type (CAR price_per_hour or BIKE
+    rate / negotiated rate), so bike_multiplier is 1 and overstay surcharge is
+    50% of rate_snapshot per started hour (rounded UP at whole-rupee output).
+    """
+    cfg = base_rules or load_fee_rules()
+    rate = Decimal(int(rate_snapshot))
+    cap = resolve_daily_cap(int(rate_snapshot), daily_cap_snapshot)
+    return FeeRules(
+        grace_minutes=cfg.grace_minutes,
+        first_hour_fee=rate,
+        additional_hour_fee=rate,
+        daily_cap=cap,
+        overstay_surcharge_per_hour=rate * Decimal("0.5"),
+        bike_multiplier=Decimal("1"),
+    )
+
+
+def fee_rules_for_booking(booking: object, base_rules: FeeRules | None = None) -> FeeRules:
+    """Select marketplace snapshot rules for PRIVATE bookings or v1 lot rules for MANAGED_LOT."""
+    rate_snapshot = getattr(booking, "rate_snapshot", None)
+    if rate_snapshot is None:
+        return base_rules or load_fee_rules()
+    return build_marketplace_fee_rules(
+        rate_snapshot=int(rate_snapshot),
+        daily_cap_snapshot=getattr(booking, "daily_cap_snapshot", None),
+        base_rules=base_rules,
+    )
+
+
+def calculate_booking_fee(
+    booking: object,
+    *,
+    entry: datetime | None = None,
+    exit_dt: datetime,
+    rules: FeeRules | None = None,
+) -> FeeBreakdown:
+    """Calculate FeeBreakdown for any Booking using snapshot or managed-lot rules."""
+    entry_dt = entry if entry is not None else getattr(booking, "entry_time")
+    if entry_dt is None:
+        raise ValueError("Cannot calculate fee without an entry time.")
+    fee_rules = fee_rules_for_booking(booking, base_rules=rules)
+    return calculate_fee(
+        entry=entry_dt,
+        exit=exit_dt,
+        booked_end=getattr(booking, "end_time"),
+        vehicle_type=getattr(booking, "vehicle_type"),
+        rules=fee_rules,
+    )

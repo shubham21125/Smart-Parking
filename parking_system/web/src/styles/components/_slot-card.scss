@@ -44,28 +44,29 @@
   }
 
   &--vacant {
-    border-color: var(--vacant-border);
-    background: var(--vacant-soft);
+    border: 2px solid var(--blue);
+    background: var(--white);
+    box-shadow: 0 0 0 1px var(--accent-light), var(--shadow-sm);
   }
 
   &--occupied {
-    border-color: var(--occupied-border);
-    background: var(--occupied-soft);
+    border: 2px solid var(--blue);
+    background: var(--blue);
   }
 
   &--reserved {
-    border-color: var(--reserved-border);
-    background: var(--reserved-soft);
+    border: 2px dashed var(--blue);
+    background: var(--soft);
   }
 
   &--maintenance {
-    border-color: var(--maintenance-border);
+    border: 2px solid var(--slate);
     background: repeating-linear-gradient(
       -45deg,
-      var(--maintenance-soft),
-      var(--maintenance-soft) 8px,
-      var(--surface) 8px,
-      var(--surface) 16px
+      var(--mist) 0,
+      var(--mist) 10px,
+      var(--slate) 10px,
+      var(--slate) 14px
     );
   }
 
@@ -115,17 +116,19 @@
   &__icon {
     display: inline-flex;
 
-    .sp-slot--vacant & { color: var(--vacant-text); }
-    .sp-slot--occupied & { color: var(--occupied-text); }
-    .sp-slot--reserved & { color: var(--reserved-text); }
-    .sp-slot--maintenance & { color: var(--maintenance-text); }
+    .sp-slot--vacant & { color: var(--blue); }
+    .sp-slot--occupied & { color: var(--white); }
+    .sp-slot--reserved & { color: var(--ink); }
+    .sp-slot--maintenance & { color: var(--ink); }
   }
 
   &__label {
     font-family: var(--font-mono);
     font-size: 1.05rem;
     font-weight: 700;
-    color: var(--text);
+    color: var(--ink);
+
+    .sp-slot--occupied & { color: var(--white); }
   }
 
   &__status {
@@ -134,15 +137,18 @@
     font-weight: 700;
     letter-spacing: 0.04em;
 
-    .sp-slot--vacant & { color: var(--vacant-text); }
-    .sp-slot--occupied & { color: var(--occupied-text); }
-    .sp-slot--reserved & { color: var(--reserved-text); }
-    .sp-slot--maintenance & { color: var(--maintenance-text); }
+    .sp-slot--vacant & { color: var(--blue); }
+    .sp-slot--occupied & { color: var(--white); }
+    .sp-slot--reserved & { color: var(--ink); }
+    .sp-slot--maintenance & { color: var(--ink); }
   }
 
   &__sub {
     font-size: 0.7rem;
-    color: var(--muted);
+    color: var(--ink);
     min-height: 15px;
+
+    .sp-slot--occupied & { color: var(--mist); }
+    .sp-slot--vacant & { color: var(--blue); }
   }
 }

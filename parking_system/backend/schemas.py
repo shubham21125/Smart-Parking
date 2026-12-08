@@ -278,6 +278,9 @@ class PaymentOut(BaseModel):
     paid_at: datetime
     exit_time: datetime
     receipt_url: str
+    platform_fee: int = 0
+    owner_earning: int = 0
+    commission_pct_snapshot: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -762,6 +765,71 @@ class ListingSearchOut(BaseModel):
     total: int
     results: list[ListingSearchItemOut]
     nearest_outside_radius: list[ListingSearchItemOut]
+
+
+# ---------------------------------------------------------------------------
+# ParkShare N3a — Quote, Owner Earnings, and Owner Listing Bookings
+# ---------------------------------------------------------------------------
+
+class ListingQuoteIn(BaseModel):
+    start: datetime
+    end: datetime
+    vehicle_type: VehicleType = VehicleType.CAR
+
+    @field_validator("start", "end")
+    @classmethod
+    def _quote_dt_aware(cls, v: datetime) -> datetime:
+        return _ensure_utc_aware(v)
+
+
+class ListingQuoteOut(BaseModel):
+    fits: bool
+    friendly_reason_if_not: str | None = None
+    rate_per_hour: int
+    estimated_total: int
+    daily_cap: int | None = None
+    grace_minutes: int
+    note: str | None = None
+
+
+class OwnerListingEarningOut(BaseModel):
+    listing_id: int
+    title: str
+    gross: int
+    platform_fee: int
+    net: int
+    completed_count: int
+
+
+class OwnerDailyEarningOut(BaseModel):
+    date: str
+    gross: int
+    platform_fee: int = 0
+    net: int
+
+
+class OwnerEarningsOut(BaseModel):
+    gross: int
+    platform_fee: int
+    net: int
+    completed_count: int
+    by_listing: list[OwnerListingEarningOut]
+    last_30_days: list[OwnerDailyEarningOut]
+
+
+class OwnerListingBookingOut(BaseModel):
+    booking_id: int
+    listing_id: int
+    listing_title: str
+    slot_label: str
+    start_time: datetime
+    end_time: datetime
+    vehicle_type: VehicleType
+    plate: str
+    status: BookingStatus
+    rate_snapshot: int | None = None
+    negotiated: bool
+    renter_display: str
 
 
 

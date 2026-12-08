@@ -20,7 +20,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, selectinload
 
 from backend.config import settings
-from backend.database import begin_immediate
+import backend.database as database_mod
 from backend.models import (
     Booking,
     BookingStatus,
@@ -57,23 +57,84 @@ def _vehicle_allowed(listing: Listing, vehicle_type: VehicleType) -> bool:
     return allowed == VehicleTypesAllowed.BOTH.value or allowed == req
 
 
+def scaled_daily_cap_for_booking(
+    listing: Listing,
+    *,
+    effective_rate: int,
+) -> int | None:
+    """
+    Scale an explicit listing.daily_cap proportionally to *effective_rate* against the
+    listing's base car hourly rate (covers both negotiated rates and BIKE pricing).
+    Returns None when daily_cap is NULL (fee engine falls back to 8 x rate_snapshot).
+    """
+    if listing.daily_cap is None:
+        return None
+    base_car_rate = int(listing.price_per_hour)
+    if base_car_rate <= 0:
+        return int(listing.daily_cap)
+    scaled = Decimal(int(listing.daily_cap)) * Decimal(int(effective_rate)) / Decimal(base_car_rate)
+    return int(scaled.to_integral_value(rounding=ROUND_CEILING))
+
+
 def _scaled_daily_cap(
     listing: Listing,
     *,
     vehicle_type: VehicleType,
     agreed_rate: int,
 ) -> int | None:
-    if listing.daily_cap is None:
-        return None
-    list_rate = effective_listing_hourly_rate(
-        vehicle_type=vehicle_type,
-        price_per_hour=listing.price_per_hour,
-        bike_price_per_hour=listing.bike_price_per_hour,
-    )
-    if list_rate <= 0:
-        return listing.daily_cap
-    scaled = Decimal(int(listing.daily_cap)) * Decimal(int(agreed_rate)) / Decimal(int(list_rate))
-    return int(scaled.to_integral_value(rounding=ROUND_CEILING))
+    del vehicle_type
+    return scaled_daily_cap_for_booking(listing, effective_rate=agreed_rate)
+
+
+def list_free_slots_for_listing(
+    listing: Listing,
+    bookings_by_slot: dict[int, list[Booking]],
+    start_time: datetime,
+    end_time: datetime,
+    ref: datetime,
+) -> tuple[list[Slot], str | None]:
+    """
+    Evaluate all slots on *listing* for maintenance, grace-window CV occupancy
+    (MANAGED_LOT only), and booking overlaps. Returns ``(free_slots, reason_if_none)``.
+    """
+    candidate_slots = sorted(listing.slots, key=natural_slot_key)
+    is_managed = listing.type == ListingType.MANAGED_LOT
+    check_cv_now = is_managed and start_time <= ref + _GRACE
+
+    free_slots: list[Slot] = []
+    maintenance_count = 0
+    cv_blocked = 0
+    overlap_blocked = 0
+
+    for cand in candidate_slots:
+        if cand.is_maintenance:
+            maintenance_count += 1
+            continue
+        relevant = [
+            b for b in bookings_by_slot.get(cand.id, [])
+            if b.status in (BookingStatus.RESERVED, BookingStatus.ACTIVE)
+        ]
+        if check_cv_now:
+            st_now = get_slot_status(cand, ref, relevant, listing=listing)
+            if st_now == SlotDisplayStatus.OCCUPIED:
+                cv_blocked += 1
+                continue
+        has_overlap = any(
+            existing.start_time < end_time and existing.end_time > start_time
+            for existing in relevant
+        )
+        if has_overlap:
+            overlap_blocked += 1
+            continue
+        free_slots.append(cand)
+
+    if free_slots:
+        return free_slots, None
+    if candidate_slots and maintenance_count == len(candidate_slots):
+        return [], "All slots on this listing are currently under maintenance."
+    if cv_blocked > 0 and overlap_blocked == 0:
+        return [], "All slots on this lot are currently occupied; choose a later time or another spot."
+    return [], "No slots are available for the requested time window on this listing."
 
 
 def _utc_now(now: datetime | None) -> datetime:
@@ -82,6 +143,23 @@ def _utc_now(now: datetime | None) -> datetime:
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware.")
     return now.astimezone(timezone.utc)
+
+
+def _expire_stale_in_tx(db: Session, cutoff: datetime) -> int:
+    stale = (
+        db.query(Booking)
+        .filter(
+            Booking.status == BookingStatus.RESERVED,
+            Booking.start_time <= cutoff,
+        )
+        .all()
+    )
+    if not stale:
+        return 0
+    for booking in stale:
+        booking.status = BookingStatus.EXPIRED
+    db.flush()
+    return len(stale)
 
 
 def expire_stale_bookings(
@@ -98,25 +176,10 @@ def expire_stale_bookings(
     """
     ref = _utc_now(now)
     cutoff = ref - _GRACE
-
-    stale = (
-        db.query(Booking)
-        .filter(
-            Booking.status == BookingStatus.RESERVED,
-            Booking.start_time <= cutoff,
-        )
-        .all()
-    )
-    if not stale:
-        return 0
-
-    for booking in stale:
-        booking.status = BookingStatus.EXPIRED
     if commit:
-        db.commit()
-    else:
-        db.flush()
-    return len(stale)
+        with database_mod.begin_immediate(db):
+            return _expire_stale_in_tx(db, cutoff)
+    return _expire_stale_in_tx(db, cutoff)
 
 
 def book_in_current_tx(
@@ -240,43 +303,20 @@ def book_in_current_tx(
                 detail=reason or "Requested time window is outside listing availability.",
             )
 
-        candidate_slots = sorted(parent_listing.slots, key=natural_slot_key)
-        is_managed = parent_listing.type == ListingType.MANAGED_LOT
-        maintenance_count = 0
-        cv_blocked = 0
-        overlap_blocked = 0
-
-        for cand in candidate_slots:
-            if cand.is_maintenance:
-                maintenance_count += 1
-                continue
-            relevant = [
-                b for b in cand.bookings
-                if b.status in (BookingStatus.RESERVED, BookingStatus.ACTIVE)
-            ]
-            if is_managed and payload.start_time <= ref + _GRACE:
-                st_now = get_slot_status(cand, ref, relevant, listing=parent_listing)
-                if st_now == SlotDisplayStatus.OCCUPIED:
-                    cv_blocked += 1
-                    continue
-            has_overlap = any(
-                existing.start_time < payload.end_time and existing.end_time > payload.start_time
-                for existing in relevant
+        bookings_by_slot = {cand.id: list(cand.bookings) for cand in parent_listing.slots}
+        free_slots, no_slot_reason = list_free_slots_for_listing(
+            parent_listing,
+            bookings_by_slot,
+            payload.start_time,
+            payload.end_time,
+            ref,
+        )
+        if not free_slots:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=no_slot_reason or "No slots are available for the requested time window on this listing.",
             )
-            if has_overlap:
-                overlap_blocked += 1
-                continue
-            chosen_slot = cand
-            break
-
-        if chosen_slot is None:
-            if candidate_slots and maintenance_count == len(candidate_slots):
-                detail = "All slots on this listing are currently under maintenance."
-            elif cv_blocked > 0 and overlap_blocked == 0:
-                detail = "All slots on this lot are currently occupied; choose a later time or another spot."
-            else:
-                detail = "No slots are available for the requested time window on this listing."
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+        chosen_slot = free_slots[0]
 
     # Per-user active reservation limit (max 3 RESERVED bookings)
     reserved_count = (
@@ -363,7 +403,7 @@ def create_booking(
         )
 
     user_id = int(user.id)
-    with begin_immediate(db):
+    with database_mod.begin_immediate(db):
         booking, chosen_slot, parent_listing = book_in_current_tx(
             db, user_id, payload, ref
         )
@@ -403,35 +443,38 @@ def cancel_booking(
     booking_id: int,
     now: datetime | None = None,
 ) -> Booking:
-    """Cancel a RESERVED booking belonging to *user* (or any user if ADMIN)."""
+    """Cancel a RESERVED booking belonging to *user* (or any user if ADMIN) race-safely."""
     ref = _utc_now(now)
-    expire_stale_bookings(db, ref)
+    err_code: int | None = None
+    err_detail: str | None = None
 
-    booking = (
-        db.query(Booking)
-        .options(selectinload(Booking.slot), selectinload(Booking.listing))
-        .filter(Booking.id == booking_id)
-        .first()
-    )
-    if booking is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Booking {booking_id} not found.",
+    with database_mod.begin_immediate(db):
+        expire_stale_bookings(db, ref, commit=False)
+        booking = (
+            db.query(Booking)
+            .options(selectinload(Booking.slot), selectinload(Booking.listing))
+            .filter(Booking.id == booking_id)
+            .first()
         )
+        if booking is None:
+            err_code = status.HTTP_404_NOT_FOUND
+            err_detail = f"Booking {booking_id} not found."
+        elif booking.user_id != user.id and user.role != UserRole.ADMIN:
+            err_code = status.HTTP_403_FORBIDDEN
+            err_detail = "You can only cancel your own bookings."
+        elif booking.status != BookingStatus.RESERVED:
+            err_code = status.HTTP_409_CONFLICT
+            err_detail = (
+                f"Cannot cancel booking with status {booking.status.value}; "
+                "only RESERVED bookings can be cancelled."
+            )
+        else:
+            booking.status = BookingStatus.CANCELLED
+            db.flush()
 
-    if booking.user_id != user.id and user.role != UserRole.ADMIN:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You can only cancel your own bookings.",
-        )
+    if err_code is not None:
+        raise HTTPException(status_code=err_code, detail=err_detail)
 
-    if booking.status != BookingStatus.RESERVED:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cannot cancel booking with status {booking.status.value}; only RESERVED bookings can be cancelled.",
-        )
-
-    booking.status = BookingStatus.CANCELLED
-    db.commit()
+    assert booking is not None
     db.refresh(booking)
     return booking

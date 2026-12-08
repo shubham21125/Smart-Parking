@@ -40,8 +40,9 @@ textarea {
 }
 
 a {
-  color: inherit;
-  text-decoration: none;
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 [hidden] {

@@ -18,28 +18,47 @@
 
   &--vacant,
   &--completed,
-  &--granted,
   &--paid,
+  &--active,
   &--approved {
-    color: var(--vacant-text);
-    background: var(--vacant-soft);
-    border-color: var(--vacant-border);
+    color: var(--blue);
+    background: var(--white);
+    border: 1.5px solid var(--blue);
   }
 
-  &--occupied,
-  &--denied,
-  &--failed,
-  &--rejected {
-    color: var(--occupied-text);
-    background: var(--occupied-soft);
-    border-color: var(--occupied-border);
+  &--granted,
+  &--occupied {
+    color: var(--white);
+    background: var(--blue);
+    border: 1.5px solid var(--blue);
+  }
+
+  &--denied {
+    color: var(--ink);
+    background: var(--white);
+    border: 2px dashed var(--blue);
+    font-weight: 800;
+  }
+
+  &--rejected,
+  &--failed {
+    color: var(--ink);
+    background: var(--white);
+    border: 2px dashed var(--ink);
+    font-weight: 800;
   }
 
   &--reserved,
   &--pending {
-    color: var(--reserved-text);
-    background: var(--reserved-soft);
-    border-color: var(--reserved-border);
+    color: var(--ink);
+    background: var(--soft);
+    border: 1.5px dashed var(--blue);
+  }
+
+  &--negotiable {
+    color: var(--ink);
+    background: var(--mist);
+    border: 1.5px solid var(--blue);
   }
 
   &--maintenance,
@@ -47,9 +66,15 @@
   &--expired,
   &--paused,
   &--unavailable {
-    color: var(--maintenance-text);
-    background: var(--maintenance-soft);
-    border-color: var(--maintenance-border);
+    color: var(--ink);
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--mist) 0,
+      var(--mist) 6px,
+      var(--soft) 6px,
+      var(--soft) 10px
+    );
+    border: 1.5px solid var(--slate);
   }
 
   &--active,
