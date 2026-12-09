@@ -112,7 +112,7 @@ async function waitSettled(page, maxWaitMs = 5500) {
   await page.waitForFunction(
     () => {
       const els = document.querySelectorAll(
-        "#main-content, #main-content > *, .sp-auth-card, .sp-card, .sp-kpi, .sp-hero__headline, .sp-hero__subtitle, .sp-timeline__item, .sp-table tbody tr, [data-hero-stat], [data-hero-cta], [data-animate-section]"
+        "#main-content, #main-content > *, .sp-auth-card, .sp-card, .sp-status-page, .sp-status-page__card, .sp-kpi, .sp-hero__headline, .sp-hero__subtitle, .sp-timeline__item, .sp-table tbody tr, [data-hero-stat], [data-hero-cta], [data-animate-section]"
       );
       for (const el of els) {
         const cs = getComputedStyle(el);
@@ -124,7 +124,7 @@ async function waitSettled(page, maxWaitMs = 5500) {
     undefined,
     { timeout: maxWaitMs }
   ).catch(() => {});
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(260);
 }
 
 async function runAxeClean(page, label) {
@@ -295,7 +295,7 @@ test.describe("P1 Emerald Slate palette, Lucide icons, grayscale, layout, and ax
     await runAxeClean(page, "#/home");
     await checkLayoutAndTargets(page, [390, 768, 1440], "#/home");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(260);
     await saveShot(page, "home_390");
 
     // Verify zero non-Lucide icons (all SVGs in UI icons use stroke-width="1.75" and normalized sizes 16/18/20/24)
@@ -635,12 +635,14 @@ test.describe("P1 Emerald Slate palette, Lucide icons, grayscale, layout, and ax
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${server.baseUrl}/#/does-not-exist`);
     await expect(page.locator(".sp-status-page__code")).toHaveText("404");
+    await waitSettled(page);
     assertPalette(await collectComputedColors(page), distinctColors, "#/404");
     await runAxeClean(page, "#/404");
     await checkLayoutAndTargets(page, [390, 768, 1440], "#/404");
 
     await page.goto(`${server.baseUrl}/#/offline`);
     await expect(page.locator(".sp-status-page__code")).toHaveText("OFFLINE");
+    await waitSettled(page);
     assertPalette(await collectComputedColors(page), distinctColors, "#/offline");
     await runAxeClean(page, "#/offline");
     await checkLayoutAndTargets(page, [390, 768, 1440], "#/offline");

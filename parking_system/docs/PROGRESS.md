@@ -84,3 +84,40 @@
 | Responsive layout & 44 px targets (`390/768/1440 px`) | Inside P1 spec | `0` horizontal overflow px; `0` sub-44 px interactive targets | PASS |
 | Admin / UI checks (inline icons, row opacity, mobile ADMIN, chart ticks, cleanup) | Inside P1 spec | `0` misaligned heading icons; `0` rows opacity `< 0.99`; `6` active charts; `0` leaked maps/charts; `0` console/page errors | PASS |
 
+---
+
+## P2 — Negotiation Backend, Concurrency Locks, Seed & Tests
+
+- **Configuration & Public Contract:** Added `NEGOTIATION_MAX_RENTER_OFFERS` (default `3`, `1` in `NEGOTIATION_SCOPE=SIMPLE`) and `NEGOTIATION_MAX_OWNER_COUNTERS` (default `3`, `0` in `NEGOTIATION_SCOPE=SIMPLE`) in `backend/config.py`, exposed via `GET /config/public` (`PublicConfigOut`). Documented `/negotiations/*` and unified `POST /negotiations/{id}/action` in `docs/API_CONTRACT.md`.
+- **Negotiation Service & Router:** Implemented `backend/services/negotiation.py` and `backend/routers/negotiations.py` (`GET /negotiations/summary`, `GET /negotiations`, `POST /negotiations`, `GET /negotiations/{id}`, `POST /negotiations/{id}/action`, `POST /negotiations/{id}/seen`), plus periodic expiry in `backend/main.py` (`_periodic_expiry_task`) and FK-safe `reset_database_schema` in `backend/database.py`.
+- **Rules & Security Guarantees:**
+  - All state transitions execute under `database_mod.begin_immediate(db)` with fresh state re-read inside SQLite's write lock.
+  - Whole-rupee range (`[ceil(0.5 * eff_rate), eff_rate]`), strict monotonicity, configurable round limits, `<= 3` OPEN per renter, overlapping `REJECTED` cooldown, sanitized plain-text notes (`<= 200` chars, control chars stripped), `"First L."` masking, non-participant `404` IDOR isolation, read-only `ADMIN`, and `1 action/s/negotiation` `429` throttle.
+  - Auto-accept checked on every renter offer without exposing `auto_accept_price_per_hour` in any response, event, note, error, or log.
+  - Acceptance atomically calls `book_in_current_tx(..., negotiated=True)` (`daily_cap_snapshot = ceil(list_daily_cap_snapshot * agreed_rate / list_effective_rate)`), generating signed QR post-commit or committing `UNAVAILABLE` + `SYSTEM` event before returning `409`.
+- **Seed & Invariants:** Added 3 deterministic demo negotiations in `seed.py` (`OPEN` awaiting owner, `ACCEPTED` paired with a `RESERVED` booking, `REJECTED`) and extended `tests/invariants.py` (`check_invariants`).
+- **Playwright Gate Fix (Non-Backend):** Added `260 ms` CSS hover-transition settle margin (`> 160 ms` border transition) and `waitSettled(page)` on `#/404` & `#/offline` in `web/e2e/p1_emerald_slate.spec.mjs`.
+
+### P2 Concurrency & Without-Lock Mutation Evidence
+
+| Scenario | With `BEGIN IMMEDIATE` Lock | Without Lock Mutation Check | Status |
+| :--- | :--- | :--- | :--- |
+| `duplicate_accepts` | `PASS (codes=[409, 200], bookings=1)` | `CAUGHT FAILURE`: Slot 13 double-booked (`#1` vs `#2` overlap) | PASS |
+| `two_negs_last_slot` | `PASS (codes=[200, 409], bookings=1)` | `CAUGHT FAILURE`: Slot 13 double-booked (`#1` vs `#2` overlap) | PASS |
+| `counter_vs_accept` | `PASS (codes=[409, 200])` | `CAUGHT FAILURE`: Both succeeded / non-monotonic events (`ev#2 > ev#3`) | PASS |
+| `expiry_vs_accept` | `PASS (out=['expired=0', 200], status=ACCEPTED, bookings=1)` | `CAUGHT FAILURE`: `Booking #1` linked to `EXPIRED` negotiation | PASS |
+| `start_spam_beyond_3_open` | `PASS (codes=[409, 409, 201, 201, 201, 409], open=3)` | `CAUGHT FAILURE`: Renter exceeded max 3 OPEN (found `6`) | PASS |
+
+### P2 Verification Gate Results
+
+| Check | Command | Measured Result | Status |
+| :--- | :--- | :--- | :--- |
+| Backend unit, concurrency & integration tests | `pytest -q` | `158 passed, 2 warnings` in `207.81s` (`125` untouched + `33` new P2 tests; temp DB & temp QR dir) | PASS |
+| Frontend unit tests (`TZ=America/New_York`) | `npx vitest run` | `9` files, `38` tests passed (`2.03s`) | PASS |
+| Production web bundle | `npm run build` | Entry JS `45.84 kB` gzip; `0` build errors | PASS |
+| Contrast audit (Emerald Slate) | `node scripts/check_contrast.mjs` | `38/38` pairs passed | PASS |
+| Static palette token gate | `node scripts/check_palette_tokens.mjs` | `0` literals outside `_tokens.scss`, `0` invalid colors inside `_tokens.scss` | PASS |
+| Color-literal grep (`web/src` excl. `_tokens.scss`) | PowerShell `Select-String` | `0` matches outside `_tokens.scss` | PASS |
+| Playwright Emerald Slate + axe + layout (`390/768/1440`) | `npx playwright test e2e/p1_emerald_slate.spec.mjs` | `1` passed (`1.2m`); `25` computed Emerald Slate colors, `0` axe serious/critical, `0` overflow, `0` sub-44 px targets | PASS |
+
+

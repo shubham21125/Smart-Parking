@@ -98,6 +98,20 @@ def begin_immediate(db: Session) -> Iterator[Session]:
             pass
 
 
+def reset_database_schema(target_engine=None) -> None:
+    """Drop and recreate all ORM tables safely even across mutual FKs on SQLite."""
+    eng = target_engine or engine
+    with eng.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        if eng.dialect.name == "sqlite":
+            conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        try:
+            Base.metadata.drop_all(bind=conn)
+            Base.metadata.create_all(bind=conn)
+        finally:
+            if eng.dialect.name == "sqlite":
+                conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+
+
 def get_db():
     """FastAPI dependency: provide a SQLAlchemy session and close it on exit."""
     db = SessionLocal()

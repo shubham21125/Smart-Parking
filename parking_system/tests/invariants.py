@@ -18,6 +18,11 @@ from backend.models import (
     GateResult,
     Listing,
     ListingType,
+    Negotiation,
+    NegotiationActorRole,
+    NegotiationEvent,
+    NegotiationEventKind,
+    NegotiationStatus,
     Payment,
 )
 
@@ -130,3 +135,113 @@ def check_invariants(db: Session) -> None:
         assert len(lst.slots) == lst.capacity, (
             f"Listing #{lst.id} capacity={lst.capacity} != len(slots)={len(lst.slots)}"
         )
+
+    # 6. Negotiation invariants (P2): ACCEPTED <-> booking linkage, uniqueness,
+    #    renter OPEN <= 3, terminal permanence, monotonic events, valid actors.
+    negotiations = (
+        db.query(Negotiation)
+        .options(selectinload(Negotiation.events))
+        .order_by(Negotiation.id.asc())
+        .all()
+    )
+    neg_by_id: dict[int, Negotiation] = {n.id: n for n in negotiations}
+    open_per_renter: dict[int, int] = defaultdict(int)
+    accepted_per_booking: dict[int, int] = {}
+
+    for b in bookings:
+        if b.negotiation_id is not None:
+            linked = neg_by_id.get(b.negotiation_id)
+            assert linked is not None, f"Booking #{b.id} references missing negotiation #{b.negotiation_id}"
+            assert linked.status == NegotiationStatus.ACCEPTED, (
+                f"Booking #{b.id} linked to non-ACCEPTED negotiation #{linked.id} ({linked.status})"
+            )
+            assert linked.booking_id == b.id, (
+                f"Booking #{b.id} links negotiation #{linked.id}, but negotiation.booking_id={linked.booking_id}"
+            )
+
+    terminal_event_kinds = {
+        NegotiationEventKind.ACCEPT,
+        NegotiationEventKind.REJECT,
+        NegotiationEventKind.WITHDRAW,
+        NegotiationEventKind.EXPIRE,
+        NegotiationEventKind.SYSTEM,
+    }
+
+    for n in negotiations:
+        assert n.end_utc > n.start_utc, f"Negotiation #{n.id} has end_utc <= start_utc"
+        if n.status == NegotiationStatus.OPEN:
+            open_per_renter[n.renter_id] += 1
+            assert n.booking_id is None, f"OPEN negotiation #{n.id} cannot have booking_id={n.booking_id}"
+        elif n.status == NegotiationStatus.ACCEPTED:
+            assert n.booking_id is not None, f"ACCEPTED negotiation #{n.id} is missing booking_id"
+            assert n.booking_id not in accepted_per_booking, (
+                f"Booking #{n.booking_id} linked to multiple ACCEPTED negotiations: "
+                f"#{accepted_per_booking[n.booking_id]} and #{n.id}"
+            )
+            accepted_per_booking[n.booking_id] = n.id
+            bk = by_id.get(n.booking_id)
+            assert bk is not None, f"ACCEPTED negotiation #{n.id} references missing booking #{n.booking_id}"
+            assert bk.negotiation_id == n.id, (
+                f"Negotiation #{n.id} booking_id={bk.id} mismatch with booking.negotiation_id={bk.negotiation_id}"
+            )
+            assert bk.user_id == n.renter_id, f"Negotiation #{n.id} renter mismatch on booking #{bk.id}"
+            assert bk.listing_id == n.listing_id, f"Negotiation #{n.id} listing mismatch on booking #{bk.id}"
+        else:
+            assert n.booking_id is None, (
+                f"Non-ACCEPTED negotiation #{n.id} ({n.status}) cannot have booking_id={n.booking_id}"
+            )
+
+        events = sorted(n.events, key=lambda e: e.id)
+        assert len(events) >= 1, f"Negotiation #{n.id} must have at least an initial OFFER event"
+        assert events[0].kind == NegotiationEventKind.OFFER, (
+            f"Negotiation #{n.id} first event must be OFFER, got {events[0].kind}"
+        )
+        assert events[0].actor_role == NegotiationActorRole.RENTER
+
+        seen_terminal_idx: int | None = None
+        for idx, ev in enumerate(events):
+            if idx > 0:
+                assert ev.created_at >= events[idx - 1].created_at, (
+                    f"Negotiation #{n.id} events non-monotonic: "
+                    f"ev#{events[idx-1].id}={events[idx-1].created_at} > ev#{ev.id}={ev.created_at}"
+                )
+            if ev.kind == NegotiationEventKind.OFFER:
+                assert ev.actor_role == NegotiationActorRole.RENTER and ev.actor_id == n.renter_id
+            elif ev.kind == NegotiationEventKind.COUNTER:
+                if ev.actor_role == NegotiationActorRole.RENTER:
+                    assert ev.actor_id == n.renter_id
+                elif ev.actor_role == NegotiationActorRole.OWNER:
+                    assert ev.actor_id == n.owner_id
+                else:
+                    raise AssertionError(f"Invalid actor_role {ev.actor_role} for COUNTER on negotiation #{n.id}")
+            elif ev.kind == NegotiationEventKind.ACCEPT:
+                if ev.actor_role == NegotiationActorRole.RENTER:
+                    assert ev.actor_id == n.renter_id
+                elif ev.actor_role == NegotiationActorRole.OWNER:
+                    assert ev.actor_id == n.owner_id
+                elif ev.actor_role == NegotiationActorRole.SYSTEM:
+                    assert ev.actor_id is None
+                else:
+                    raise AssertionError(f"Invalid actor_role {ev.actor_role} for ACCEPT on negotiation #{n.id}")
+            elif ev.kind == NegotiationEventKind.REJECT:
+                assert ev.actor_role in (NegotiationActorRole.RENTER, NegotiationActorRole.OWNER)
+                expected_id = n.renter_id if ev.actor_role == NegotiationActorRole.RENTER else n.owner_id
+                assert ev.actor_id == expected_id
+            elif ev.kind == NegotiationEventKind.WITHDRAW:
+                assert ev.actor_role == NegotiationActorRole.RENTER and ev.actor_id == n.renter_id
+            elif ev.kind in (NegotiationEventKind.EXPIRE, NegotiationEventKind.SYSTEM):
+                assert ev.actor_role == NegotiationActorRole.SYSTEM and ev.actor_id is None
+
+            if seen_terminal_idx is not None:
+                raise AssertionError(
+                    f"Negotiation #{n.id} reopened/appended event #{ev.id} ({ev.kind}) "
+                    f"after terminal event at index {seen_terminal_idx}"
+                )
+            if ev.kind in terminal_event_kinds:
+                seen_terminal_idx = idx
+
+        if n.status == NegotiationStatus.OPEN:
+            assert seen_terminal_idx is None, f"OPEN negotiation #{n.id} has terminal event!"
+
+    for renter_id, cnt in open_per_renter.items():
+        assert cnt <= 3, f"Renter #{renter_id} exceeds max 3 OPEN negotiations (found {cnt})"

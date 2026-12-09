@@ -31,10 +31,12 @@ from backend.routers.bookings import router as bookings_router
 from backend.routers.config_public import router as config_public_router
 from backend.routers.gate import router as gate_router
 from backend.routers.listings import router as listings_router
+from backend.routers.negotiations import router as negotiations_router
 from backend.routers.payments import router as payments_router
 from backend.schemas import SlotOut, VisionStatusOut
 from backend.services.analytics import ensure_slots_seeded, list_slots_with_status
 from backend.services.booking import expire_stale_bookings
+from backend.services.negotiation import expire_stale_negotiations
 from migrate_v3 import ensure_v3_migrated
 from vision.worker import VisionWorker, get_latest_jpeg, get_vision_status
 
@@ -77,6 +79,9 @@ async def _periodic_expiry_task() -> None:
             expired = expire_stale_bookings(db)
             if expired:
                 logger.info("Periodic expiry marked %d booking(s) EXPIRED.", expired)
+            expired_negs = expire_stale_negotiations(db)
+            if expired_negs:
+                logger.info("Periodic expiry marked %d negotiation(s) EXPIRED.", expired_negs)
         except Exception as exc:
             logger.error("Periodic expiry error: %s", exc, exc_info=True)
         finally:
@@ -138,6 +143,7 @@ app.add_middleware(
 app.include_router(config_public_router)
 app.include_router(auth_router)
 app.include_router(listings_router)
+app.include_router(negotiations_router)
 app.include_router(bookings_router)
 app.include_router(gate_router)
 app.include_router(payments_router)

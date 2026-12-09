@@ -81,9 +81,30 @@ def _scaled_daily_cap(
     *,
     vehicle_type: VehicleType,
     agreed_rate: int,
+    negotiated: bool = False,
 ) -> int | None:
-    del vehicle_type
-    return scaled_daily_cap_for_booking(listing, effective_rate=agreed_rate)
+    """
+    Compute the booking's daily cap snapshot.
+
+    For list-rate bookings (CAR or BIKE), scales listing.daily_cap relative to
+    the base car rate. For negotiated bookings, applies the contract formula:
+    ceil(list_daily_cap_snapshot * agreed_rate / list_effective_rate).
+    """
+    if listing.daily_cap is None:
+        return None
+    if not negotiated:
+        return scaled_daily_cap_for_booking(listing, effective_rate=agreed_rate)
+
+    list_eff_rate = effective_listing_hourly_rate(
+        vehicle_type=vehicle_type,
+        price_per_hour=listing.price_per_hour,
+        bike_price_per_hour=listing.bike_price_per_hour,
+    )
+    list_cap_snap = scaled_daily_cap_for_booking(listing, effective_rate=list_eff_rate)
+    if list_cap_snap is None or list_eff_rate <= 0:
+        return list_cap_snap
+    scaled = Decimal(int(list_cap_snap)) * Decimal(int(agreed_rate)) / Decimal(int(list_eff_rate))
+    return int(scaled.to_integral_value(rounding=ROUND_CEILING))
 
 
 def list_free_slots_for_listing(
@@ -345,7 +366,10 @@ def book_in_current_tx(
             )
         )
         cap_snap = _scaled_daily_cap(
-            parent_listing, vehicle_type=payload.vehicle_type, agreed_rate=eff_rate
+            parent_listing,
+            vehicle_type=payload.vehicle_type,
+            agreed_rate=eff_rate,
+            negotiated=negotiation_id is not None,
         )
         comm_pct = int(settings.commission_pct)
     else:

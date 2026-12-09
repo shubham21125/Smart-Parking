@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 
 from backend.auth import ensure_admin_seeded, hash_password
 from backend.config import settings
-from backend.database import Base, SessionLocal, engine
+from backend.database import Base, SessionLocal, engine, reset_database_schema
 from backend.models import (
     AvailabilityBlock,
     AvailabilityMode,
@@ -47,6 +47,12 @@ from backend.models import (
     Listing,
     ListingStatus,
     ListingType,
+    Negotiation,
+    NegotiationActorRole,
+    NegotiationEvent,
+    NegotiationEventKind,
+    NegotiationStatus,
+    NegotiationTurn,
     OccupancyHistory,
     Payment,
     PaymentMethod,
@@ -59,7 +65,8 @@ from backend.models import (
 )
 from backend.services.analytics import ensure_slots_seeded
 from backend.services.availability import availability_intervals
-from backend.services.fee_engine import calculate_fee
+from backend.services.booking import list_free_slots_for_listing, natural_slot_key, scaled_daily_cap_for_booking
+from backend.services.fee_engine import calculate_fee, effective_listing_hourly_rate
 
 _DEMO_CUSTOMERS = [
     ("Aarav Mehta", "aarav.demo@parking.local"),
@@ -584,7 +591,283 @@ def _seed_marketplace_listings(
         )
         reserved_count += 1
 
+    demo_neg_bookings = _seed_demo_negotiations(db, created_listings, customers, ref)
+    reserved_count += demo_neg_bookings
+
     return {"listings": len(created_listings), "reserved_bookings": reserved_count}
+
+
+def _find_free_demo_window(
+    db: Session,
+    listing: Listing,
+    ref: datetime,
+    *,
+    offset_hours: int = 8,
+    duration_hours: int = 2,
+) -> tuple[datetime, datetime, Slot] | None:
+    """Find a deterministic available 2h window with at least one unbooked slot."""
+    reloaded = (
+        db.query(Listing)
+        .filter(Listing.id == listing.id)
+        .first()
+    )
+    if reloaded is None or reloaded.status != ListingStatus.APPROVED or not reloaded.slots:
+        return None
+    search_start = (ref + timedelta(hours=offset_hours)).replace(minute=0, second=0, microsecond=0)
+    search_end = search_start + timedelta(days=7)
+    ivs = availability_intervals(reloaded, search_start, search_end)
+    for iv_s, iv_e in ivs:
+        cand_s = iv_s.replace(minute=0, second=0, microsecond=0)
+        if cand_s < iv_s:
+            cand_s += timedelta(minutes=30)
+        cand_e = cand_s + timedelta(hours=duration_hours)
+        if cand_e > iv_e:
+            continue
+        bookings_by_slot: dict[int, list[Booking]] = {}
+        for slot in sorted(reloaded.slots, key=natural_slot_key):
+            bookings_by_slot[slot.id] = [
+                b for b in slot.bookings if b.status in (BookingStatus.RESERVED, BookingStatus.ACTIVE)
+            ]
+        free_slots, _ = list_free_slots_for_listing(reloaded, bookings_by_slot, cand_s, cand_e, ref)
+        if free_slots:
+            return cand_s, cand_e, free_slots[0]
+    return None
+
+
+def _seed_demo_negotiations(
+    db: Session,
+    created_listings: list[Listing],
+    customers: list[User],
+    ref: datetime,
+) -> int:
+    """
+    Seed 3 deterministic demo negotiations:
+      1. OPEN awaiting owner response
+      2. ACCEPTED paired with a RESERVED negotiated booking
+      3. REJECTED with cooldown metadata / fallback defaults
+    Returns the number of RESERVED bookings created (1 when ACCEPTED succeeds).
+    """
+    if db.query(Negotiation).count() > 0 or not customers:
+        return 0
+
+    neg_approved = [
+        lst for lst in created_listings
+        if lst.status == ListingStatus.APPROVED and lst.negotiable
+    ]
+    if len(neg_approved) < 3:
+        return 0
+
+    driver = customers[0]  # aarav.demo@parking.local sees all 3 states cleanly
+    turn_mins = float(settings.negotiation_turn_minutes)
+    created_bookings = 0
+
+    # 1) OPEN awaiting owner (Listing #0: Church St Shaded Porch, rate=75, auto_accept=65)
+    l_open = neg_approved[0]
+    win_open = _find_free_demo_window(db, l_open, ref, offset_hours=8, duration_hours=2)
+    if win_open is not None:
+        s_dt, e_dt, _ = win_open
+        vtype = VehicleType.CAR if l_open.vehicle_types != VehicleTypesAllowed.BIKE else VehicleType.BIKE
+        eff = effective_listing_hourly_rate(
+            vehicle_type=vtype,
+            price_per_hour=l_open.price_per_hour,
+            bike_price_per_hour=l_open.bike_price_per_hour,
+        )
+        offer_open = max((eff + 1) // 2, eff - 20)
+        if l_open.auto_accept_price_per_hour is not None and offer_open >= l_open.auto_accept_price_per_hour:
+            offer_open = max((eff + 1) // 2, l_open.auto_accept_price_per_hour - 5)
+        n_open = Negotiation(
+            listing_id=l_open.id,
+            renter_id=driver.id,
+            owner_id=l_open.owner_id,
+            vehicle_type=vtype,
+            vehicle_number="KA01AB2048",
+            start_utc=s_dt,
+            end_utc=e_dt,
+            list_price_snapshot=eff,
+            current_price=offer_open,
+            status=NegotiationStatus.OPEN,
+            turn=NegotiationTurn.OWNER,
+            renter_offers_used=1,
+            owner_counters_used=0,
+            expires_at=ref + timedelta(minutes=turn_mins),
+            booking_id=None,
+            renter_seen_event_id=0,
+            owner_seen_event_id=0,
+            created_at=ref - timedelta(minutes=4),
+            updated_at=ref - timedelta(minutes=4),
+        )
+        db.add(n_open)
+        db.flush()
+        ev_open = NegotiationEvent(
+            negotiation_id=n_open.id,
+            actor_id=driver.id,
+            actor_role=NegotiationActorRole.RENTER,
+            kind=NegotiationEventKind.OFFER,
+            price_per_hour=offer_open,
+            note="Arriving for a 2h studio meeting nearby; can we agree on this rate?",
+            created_at=ref - timedelta(minutes=4),
+        )
+        db.add(ev_open)
+        db.flush()
+        n_open.renter_seen_event_id = ev_open.id
+
+    # 2) ACCEPTED with its paired RESERVED booking (Listing #1: Richmond Villa Gate Bay)
+    l_acc = neg_approved[1]
+    win_acc = _find_free_demo_window(db, l_acc, ref, offset_hours=12, duration_hours=2)
+    if win_acc is not None:
+        s_dt, e_dt, chosen_slot = win_acc
+        vtype = VehicleType.CAR if l_acc.vehicle_types != VehicleTypesAllowed.BIKE else VehicleType.BIKE
+        eff = effective_listing_hourly_rate(
+            vehicle_type=vtype,
+            price_per_hour=l_acc.price_per_hour,
+            bike_price_per_hour=l_acc.bike_price_per_hour,
+        )
+        init_offer = max((eff + 1) // 2, eff - 15)
+        agreed = max(init_offer, eff - 7)
+        list_cap_snap = scaled_daily_cap_for_booking(l_acc, effective_rate=eff)
+        neg_cap_snap = (
+            max(1, (list_cap_snap * agreed + eff - 1) // eff)
+            if list_cap_snap is not None
+            else None
+        )
+        n_acc = Negotiation(
+            listing_id=l_acc.id,
+            renter_id=driver.id,
+            owner_id=l_acc.owner_id,
+            vehicle_type=vtype,
+            vehicle_number="KA01AB2048",
+            start_utc=s_dt,
+            end_utc=e_dt,
+            list_price_snapshot=eff,
+            current_price=agreed,
+            status=NegotiationStatus.ACCEPTED,
+            turn=NegotiationTurn.RENTER,
+            renter_offers_used=1,
+            owner_counters_used=1,
+            expires_at=ref + timedelta(minutes=turn_mins),
+            booking_id=None,
+            renter_seen_event_id=0,
+            owner_seen_event_id=0,
+            created_at=ref - timedelta(hours=2),
+            updated_at=ref - timedelta(hours=1, minutes=30),
+        )
+        db.add(n_acc)
+        db.flush()
+
+        booked = Booking(
+            user_id=driver.id,
+            slot_id=chosen_slot.id,
+            listing_id=l_acc.id,
+            vehicle_number="KA01AB2048",
+            vehicle_type=vtype,
+            start_time=s_dt,
+            end_time=e_dt,
+            status=BookingStatus.RESERVED,
+            rate_snapshot=agreed,
+            daily_cap_snapshot=neg_cap_snap,
+            commission_pct_snapshot=int(settings.commission_pct),
+            negotiation_id=n_acc.id,
+            created_at=ref - timedelta(hours=1, minutes=30),
+        )
+        db.add(booked)
+        db.flush()
+        n_acc.booking_id = booked.id
+
+        ev1 = NegotiationEvent(
+            negotiation_id=n_acc.id,
+            actor_id=driver.id,
+            actor_role=NegotiationActorRole.RENTER,
+            kind=NegotiationEventKind.OFFER,
+            price_per_hour=init_offer,
+            note="Evening dinner stop nearby.",
+            created_at=ref - timedelta(hours=2),
+        )
+        ev2 = NegotiationEvent(
+            negotiation_id=n_acc.id,
+            actor_id=l_acc.owner_id,
+            actor_role=NegotiationActorRole.OWNER,
+            kind=NegotiationEventKind.COUNTER,
+            price_per_hour=agreed,
+            note="Happy to meet in the middle at the gated bay.",
+            created_at=ref - timedelta(hours=1, minutes=45),
+        )
+        ev3 = NegotiationEvent(
+            negotiation_id=n_acc.id,
+            actor_id=driver.id,
+            actor_role=NegotiationActorRole.RENTER,
+            kind=NegotiationEventKind.ACCEPT,
+            price_per_hour=agreed,
+            note="Confirmed, see you then!",
+            created_at=ref - timedelta(hours=1, minutes=30),
+        )
+        db.add_all([ev1, ev2, ev3])
+        db.flush()
+        n_acc.renter_seen_event_id = ev3.id
+        n_acc.owner_seen_event_id = ev3.id
+        created_bookings += 1
+
+    # 3) REJECTED demo negotiation (on 3rd negotiable listing)
+    l_rej = neg_approved[2]
+    win_rej = _find_free_demo_window(db, l_rej, ref, offset_hours=24, duration_hours=2)
+    if win_rej is None:
+        s_dt = (ref + timedelta(days=2)).replace(minute=0, second=0, microsecond=0)
+        e_dt = s_dt + timedelta(hours=2)
+    else:
+        s_dt, e_dt, _ = win_rej
+    vtype_rej = VehicleType.CAR if l_rej.vehicle_types != VehicleTypesAllowed.BIKE else VehicleType.BIKE
+    eff_rej = effective_listing_hourly_rate(
+        vehicle_type=vtype_rej,
+        price_per_hour=l_rej.price_per_hour,
+        bike_price_per_hour=l_rej.bike_price_per_hour,
+    )
+    low_offer = (eff_rej + 1) // 2
+    n_rej = Negotiation(
+        listing_id=l_rej.id,
+        renter_id=driver.id,
+        owner_id=l_rej.owner_id,
+        vehicle_type=vtype_rej,
+        vehicle_number="KA01AB2048",
+        start_utc=s_dt,
+        end_utc=e_dt,
+        list_price_snapshot=eff_rej,
+        current_price=low_offer,
+        status=NegotiationStatus.REJECTED,
+        turn=NegotiationTurn.OWNER,
+        renter_offers_used=1,
+        owner_counters_used=0,
+        expires_at=ref + timedelta(minutes=turn_mins),
+        booking_id=None,
+        renter_seen_event_id=0,
+        owner_seen_event_id=0,
+        created_at=ref - timedelta(hours=3),
+        updated_at=ref - timedelta(minutes=15),
+    )
+    db.add(n_rej)
+    db.flush()
+    rej_e1 = NegotiationEvent(
+        negotiation_id=n_rej.id,
+        actor_id=driver.id,
+        actor_role=NegotiationActorRole.RENTER,
+        kind=NegotiationEventKind.OFFER,
+        price_per_hour=low_offer,
+        note="Half-rate morning offer.",
+        created_at=ref - timedelta(hours=3),
+    )
+    rej_e2 = NegotiationEvent(
+        negotiation_id=n_rej.id,
+        actor_id=l_rej.owner_id,
+        actor_role=NegotiationActorRole.OWNER,
+        kind=NegotiationEventKind.REJECT,
+        price_per_hour=None,
+        note="Driveway reserved for family visitors that afternoon.",
+        created_at=ref - timedelta(minutes=15),
+    )
+    db.add_all([rej_e1, rej_e2])
+    db.flush()
+    n_rej.owner_seen_event_id = rej_e2.id
+
+    db.flush()
+    return created_bookings
 
 
 def seed_database(
@@ -599,8 +882,9 @@ def seed_database(
     Returns summary counts of inserted records.
     """
     if reset:
-        Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+        reset_database_schema(engine)
+    else:
+        Base.metadata.create_all(bind=engine)
 
     owns_session = db is None
     session = db if db is not None else SessionLocal()

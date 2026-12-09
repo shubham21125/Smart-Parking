@@ -441,7 +441,7 @@ All mutating endpoints require Bearer auth and enforce `listing.owner_id == curr
 
 ### `GET /config/public`
 - **Auth:** Public
-- **Response `200` (`PublicConfigOut`):** `{ demo_center: { lat, lng, city }, localities: string[], locality_centers: { [locality]: { lat, lng } }, display_tz, commission_pct, negotiation_turn_minutes, negotiation_cooldown_minutes, radius_options_km, min_offer_pct, max_offer_pct }`. Locality coordinates are centroids rounded to 3 decimals.
+- **Response `200` (`PublicConfigOut`):** `{ demo_center: { lat, lng, city }, localities: string[], locality_centers: { [locality]: { lat, lng } }, display_tz, commission_pct, negotiation_turn_minutes, negotiation_cooldown_minutes, negotiation_max_renter_offers, negotiation_max_owner_counters, radius_options_km, min_offer_pct, max_offer_pct }`. Locality coordinates are centroids rounded to 3 decimals. `negotiation_max_renter_offers` (default `3`, `1` in `SIMPLE` scope) and `negotiation_max_owner_counters` (default `3`, `0` in `SIMPLE` scope) govern round limits.
 
 ### `POST /listings/search`
 - **Auth:** Public (in-memory rate limit: `SEARCH_RATE_LIMIT_PER_MIN`, default `60` req/min/client -> `429` with `Retry-After`)
@@ -449,3 +449,47 @@ All mutating endpoints require Bearer auth and enforce `listing.owner_id == curr
 - **Request (`ListingSearchIn`):** `{ lat, lng, radius_km (0..25, default 5), mode ("now"|"window"), start?, end?, vehicle_type ("CAR"|"BIKE"), max_price_per_hour?, sort ("distance"|"price"), limit (1..100, default 30), exclude_listing_ids[] }`
 - **Response `200` (`ListingSearchOut`):** `{ mode, search_start, search_end, radius_km, total, results: [...], nearest_outside_radius: [...] }` where each item includes `{ id, type, title, locality, city, lat, lng, distance_m, walk_minutes_approx, price_per_hour, daily_cap, vehicle_types, negotiable, free_slots_in_window, capacity, available_until }`. `price_per_hour` is the effective hourly rate for the requested `vehicle_type`.
 - **Errors:** `400` (window out of bounds / > 1 min in past), `422`, `429` (rate limit exceeded).
+
+---
+
+## 9. Price Negotiations (`/negotiations`)
+
+Available only on `APPROVED`, `negotiable` `PRIVATE` listings. Counterparty names are formatted strictly as `"First L."` without email or phone. `listing.auto_accept_price_per_hour` is never returned or logged in any response, error, event, or note. Non-participants receive `404` across read, seen, and action endpoints; `ADMIN` has read-only access (`200` on `GET`, `403` on `/action` and `/seen`).
+
+### `GET /negotiations/summary`
+- **Auth:** Bearer JWT
+- **Response `200` (`NegotiationSummaryOut`):** `{ open_count, awaiting_my_action, unseen_events, latest_event_id, latest_event_preview }` (lazily expires stale negotiations).
+
+### `GET /negotiations`
+- **Auth:** Bearer JWT
+- **Query:** `role?` (`renter|owner|all`), `status?` (`OPEN|ACCEPTED|REJECTED|EXPIRED|WITHDRAWN|UNAVAILABLE`)
+- **Response `200` (`list[NegotiationOut]`):** Caller's negotiation threads (`all` for `ADMIN` read-only view), newest-updated first, including `viewer_role`, `counterparty_display`, `renter_last_offer`, `owner_last_counter`, `unseen_count`, `awaiting_my_action`, and `fallback_defaults` for failed threads (`start`, `end`, `vehicle_type`, `exclude_listing_ids`, `max_price_per_hour` = renter's last offer).
+
+### `POST /negotiations`
+- **Auth:** Bearer JWT
+- **Request (`NegotiationStartIn`):** `{ listing_id, start, end, vehicle_type, vehicle_number, offer_price_per_hour, note? }`
+  - `offer_price_per_hour` must be a whole integer number of rupees between `ceil(0.5 * effective_rate)` and `effective_rate`.
+  - `note` has control characters stripped and max `200` characters.
+- **Behavior:** Validates under `BEGIN IMMEDIATE` (not own listing, `APPROVED` & negotiable `PRIVATE`, supported `vehicle_type`, satisfiable window & free slot, renter `< 3` `OPEN` negotiations, no overlapping `REJECTED` cooldown within `NEGOTIATION_COOLDOWN_MINUTES`). If `offer_price_per_hour >= auto_accept_price_per_hour`, atomically runs `ACCEPT` booking creation (`SYSTEM` event) inside the same transaction.
+- **Response `201` (`NegotiationDetailOut`):** Full thread + timeline `events[]`. `listing_address_private` and `booking` (`RESERVED`, `rate_snapshot = agreed_rate`, `daily_cap_snapshot = ceil(list_daily_cap_snapshot * agreed_rate / list_effective_rate)`, `qr_token` for renter/admin) appear immediately on auto-accept.
+- **Errors:** `400` (invalid window), `401`, `404`, `409` (own listing, non-negotiable, wrong vehicle type, unavailable window, `3 OPEN` limit, cooldown), `422` (non-integer or out-of-range offer, invalid vehicle plate, note `> 200` chars).
+
+### `GET /negotiations/{negotiation_id}`
+- **Auth:** Bearer JWT (participant or read-only `ADMIN`; `404` otherwise)
+- **Response `200` (`NegotiationDetailOut`):** Full thread with timeline `events[]`, `booking` (when `ACCEPTED`), and `fallback_defaults` (when `REJECTED | EXPIRED | WITHDRAWN | UNAVAILABLE`).
+
+### `POST /negotiations/{negotiation_id}/action`
+- **Auth:** Bearer JWT (participant `RENTER` or `OWNER`; `403` for non-participant `ADMIN`; `404` for third parties)
+- **Rate limit:** Max `1` action per second per `negotiation_id` (`429` with `Retry-After: 1`).
+- **Request (`NegotiationActionIn`):** `{ action: "COUNTER" | "ACCEPT" | "REJECT" | "WITHDRAW", price_per_hour?, note? }`
+  - `WITHDRAW`: `RENTER` only at any time while `OPEN`.
+  - `ACCEPT`, `REJECT`, `COUNTER`: turn holder only while `OPEN` (`409` out of turn or expired/terminal).
+  - `COUNTER`: enforces round limits (`NEGOTIATION_MAX_OWNER_COUNTERS`, `NEGOTIATION_MAX_RENTER_OFFERS`; `0` counters in `SIMPLE` scope returns `409`), range, and strict monotonicity (`OWNER` decreases strictly; `RENTER` increases strictly and checks `auto_accept_price_per_hour`).
+  - `ACCEPT`: re-validates listing status (`APPROVED`), availability/blocks, free slot, and renter `< 3 RESERVED` under `BEGIN IMMEDIATE`; creates booking via `book_in_current_tx` with agreed rate + scaled cap (`ceil(list_daily_cap_snapshot * agreed_rate / list_effective_rate)`) and generates signed QR PNG post-commit. Any re-validation failure persists `UNAVAILABLE` with a `SYSTEM` event and returns `409`.
+- **Response `200` (`NegotiationDetailOut`).**
+- **Errors:** `401`, `403` (owner `WITHDRAW` / `ADMIN` write), `404`, `409` (out-of-turn, round limit, expired, unavailable, already terminal), `422` (monotonicity, range, missing price), `429`.
+
+### `POST /negotiations/{negotiation_id}/seen`
+- **Auth:** Bearer JWT (participant; `403` for non-participant `ADMIN`; `404` for third parties)
+- **Response `200` (`NegotiationSeenOut`):** `{ negotiation_id, seen_event_id, unseen_events }`.
+

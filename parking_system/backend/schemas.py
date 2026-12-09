@@ -13,6 +13,10 @@ from backend.models import (
     GateResult,
     ListingStatus,
     ListingType,
+    NegotiationActorRole,
+    NegotiationEventKind,
+    NegotiationStatus,
+    NegotiationTurn,
     PaymentMethod,
     PaymentStatus,
     UserRole,
@@ -181,6 +185,7 @@ class BookingOut(BaseModel):
     exit_time: datetime | None
     rate_snapshot: int | None = None
     commission_pct_snapshot: int | None = None
+    negotiation_id: int | None = None
     address_private: str | None = None
     created_at: datetime
     qr_token: str | None = None
@@ -418,6 +423,8 @@ class PublicConfigOut(BaseModel):
     commission_pct: int
     negotiation_turn_minutes: float
     negotiation_cooldown_minutes: int
+    negotiation_max_renter_offers: int = 3
+    negotiation_max_owner_counters: int = 3
     radius_options_km: list[int]
     min_offer_pct: int = 50
     max_offer_pct: int = 100
@@ -830,6 +837,176 @@ class OwnerListingBookingOut(BaseModel):
     rate_snapshot: int | None = None
     negotiated: bool
     renter_display: str
+
+
+# ---------------------------------------------------------------------------
+# ParkShare P2 — Negotiation Schemas (SPEC V3 §7)
+# ---------------------------------------------------------------------------
+
+def _validate_whole_rupees(value: object, field_name: str) -> int:
+    """Enforce whole integer rupees (reject floats and booleans)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{field_name} must be a whole number of rupees per hour.")
+    if value < 1 or value > 10000:
+        raise ValueError(f"{field_name} must be between 1 and 10000.")
+    return int(value)
+
+
+def _validate_clean_note(value: str | None) -> str | None:
+    """Strip ASCII control characters and enforce max 200-char plain-text note."""
+    if value is None:
+        return None
+    cleaned_chars: list[str] = []
+    for ch in str(value):
+        code = ord(ch)
+        if ch in ("\n", "\r", "\t"):
+            cleaned_chars.append(" ")
+        elif code < 32 or code == 127:
+            continue
+        else:
+            cleaned_chars.append(ch)
+    cleaned = " ".join("".join(cleaned_chars).split())
+    if not cleaned:
+        return None
+    if len(cleaned) > 200:
+        raise ValueError("Note cannot exceed 200 characters.")
+    return cleaned
+
+
+class NegotiationActionKind(str, Enum):
+    COUNTER = "COUNTER"
+    ACCEPT = "ACCEPT"
+    REJECT = "REJECT"
+    WITHDRAW = "WITHDRAW"
+
+
+class NegotiationStartIn(BaseModel):
+    listing_id: int = Field(..., ge=1)
+    start: datetime
+    end: datetime
+    vehicle_type: VehicleType
+    vehicle_number: str = Field(..., min_length=3, max_length=32)
+    offer_price_per_hour: int
+    note: str | None = None
+
+    @field_validator("start", "end")
+    @classmethod
+    def _neg_start_aware(cls, v: datetime) -> datetime:
+        return _ensure_utc_aware(v)
+
+    @field_validator("vehicle_number")
+    @classmethod
+    def _clean_neg_vehicle(cls, v: str) -> str:
+        cleaned = " ".join(v.strip().upper().split())
+        if len(cleaned) < 3 or not all(ch.isalnum() or ch in ("-", " ") for ch in cleaned):
+            raise ValueError("Enter a valid vehicle registration number (alphanumeric, 3-32 chars).")
+        if sum(1 for ch in cleaned if ch.isalnum()) < 3:
+            raise ValueError("Vehicle registration number must contain at least 3 alphanumeric characters.")
+        return cleaned
+
+    @field_validator("offer_price_per_hour", mode="before")
+    @classmethod
+    def _whole_offer(cls, v: object) -> int:
+        return _validate_whole_rupees(v, "offer_price_per_hour")
+
+    @field_validator("note")
+    @classmethod
+    def _clean_start_note(cls, v: str | None) -> str | None:
+        return _validate_clean_note(v)
+
+
+class NegotiationActionIn(BaseModel):
+    action: NegotiationActionKind
+    price_per_hour: int | None = None
+    note: str | None = None
+
+    @field_validator("price_per_hour", mode="before")
+    @classmethod
+    def _whole_counter(cls, v: object) -> int | None:
+        if v is None:
+            return None
+        return _validate_whole_rupees(v, "price_per_hour")
+
+    @field_validator("note")
+    @classmethod
+    def _clean_action_note(cls, v: str | None) -> str | None:
+        return _validate_clean_note(v)
+
+
+class NegotiationEventOut(BaseModel):
+    id: int
+    negotiation_id: int
+    actor_role: NegotiationActorRole
+    actor_display: str
+    kind: NegotiationEventKind
+    price_per_hour: int | None = None
+    note: str | None = None
+    created_at: datetime
+
+
+class NegotiationFallbackDefaultsOut(BaseModel):
+    start: datetime
+    end: datetime
+    vehicle_type: VehicleType
+    exclude_listing_ids: list[int]
+    max_price_per_hour: int
+
+
+class NegotiationOut(BaseModel):
+    id: int
+    listing_id: int
+    listing_title: str
+    listing_locality: str
+    listing_city: str
+    listing_address_private: str | None = None
+    renter_display: str
+    owner_display: str
+    counterparty_display: str
+    viewer_role: str
+    vehicle_type: VehicleType
+    vehicle_number: str
+    start_utc: datetime
+    end_utc: datetime
+    list_price_snapshot: int
+    current_price: int
+    renter_last_offer: int
+    owner_last_counter: int | None = None
+    min_offer_price: int
+    max_offer_price: int
+    status: NegotiationStatus
+    turn: NegotiationTurn
+    renter_offers_used: int
+    owner_counters_used: int
+    max_renter_offers: int
+    max_owner_counters: int
+    expires_at: datetime
+    booking_id: int | None = None
+    booking: BookingOut | None = None
+    unseen_count: int = 0
+    is_unread: bool = False
+    awaiting_my_action: bool = False
+    fallback_defaults: NegotiationFallbackDefaultsOut | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class NegotiationDetailOut(NegotiationOut):
+    events: list[NegotiationEventOut]
+
+
+class NegotiationSummaryOut(BaseModel):
+    open_count: int
+    awaiting_my_action: int
+    unseen_events: int
+    latest_event_id: int = 0
+    latest_event_preview: str | None = None
+
+
+class NegotiationSeenOut(BaseModel):
+    negotiation_id: int
+    seen_event_id: int
+    unseen_events: int
+
 
 
 

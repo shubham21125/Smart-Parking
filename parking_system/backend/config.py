@@ -45,6 +45,8 @@ class Settings(BaseModel):
     commission_pct: int = 15
     negotiation_turn_minutes: float = 30.0
     negotiation_cooldown_minutes: int = 60
+    negotiation_max_renter_offers: int = 3
+    negotiation_max_owner_counters: int = 3
     search_rate_limit_per_min: int = 60
 
 
@@ -54,6 +56,15 @@ def load_settings() -> Settings:
     clamped_turn_min = max(0.01, raw_turn_min)
     raw_commission = int(os.getenv("COMMISSION_PCT", "15"))
     clamped_commission = max(0, min(100, raw_commission))
+    scope = os.getenv("NEGOTIATION_SCOPE", "FULL").strip().upper()
+    default_renter_offers = "1" if scope == "SIMPLE" else "3"
+    default_owner_counters = "0" if scope == "SIMPLE" else "3"
+    max_renter_offers = max(
+        1, int(os.getenv("NEGOTIATION_MAX_RENTER_OFFERS", default_renter_offers))
+    )
+    max_owner_counters = max(
+        0, int(os.getenv("NEGOTIATION_MAX_OWNER_COUNTERS", default_owner_counters))
+    )
     return Settings(
         jwt_secret=_require_env("JWT_SECRET"),
         qr_secret=_require_env("QR_SECRET"),
@@ -70,6 +81,8 @@ def load_settings() -> Settings:
         commission_pct=clamped_commission,
         negotiation_turn_minutes=clamped_turn_min,
         negotiation_cooldown_minutes=max(1, int(os.getenv("NEGOTIATION_COOLDOWN_MINUTES", "60"))),
+        negotiation_max_renter_offers=max_renter_offers,
+        negotiation_max_owner_counters=max_owner_counters,
         search_rate_limit_per_min=max(1, int(os.getenv("SEARCH_RATE_LIMIT_PER_MIN", "60"))),
     )
 

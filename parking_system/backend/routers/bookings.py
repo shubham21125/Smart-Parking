@@ -47,6 +47,7 @@ def _to_booking_out(booking: Booking) -> BookingOut:
         exit_time=booking.exit_time,
         rate_snapshot=booking.rate_snapshot,
         commission_pct_snapshot=booking.commission_pct_snapshot,
+        negotiation_id=booking.negotiation_id,
         address_private=address_private,
         created_at=booking.created_at,
         qr_token=qr_token,

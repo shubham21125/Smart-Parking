@@ -1309,14 +1309,17 @@ def quote_listing(
     )
 
 
-def _mask_renter_name(full_name: str | None) -> str:
-    """Format renter display name strictly as 'First L.' without email/phone."""
+def mask_display_name(full_name: str | None) -> str:
+    """Format user display name strictly as 'First L.' without email/phone."""
     parts = (full_name or "").strip().split()
     if len(parts) >= 2:
         return f"{parts[0]} {parts[-1][0].upper()}."
     if len(parts) == 1:
         return parts[0]
     return "Driver"
+
+
+_mask_renter_name = mask_display_name
 
 
 def get_owner_earnings(

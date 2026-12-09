@@ -423,6 +423,10 @@ class Negotiation(Base):
     created_at = Column(UTCDateTime, nullable=False)
     updated_at = Column(UTCDateTime, nullable=False)
 
+    listing: Mapped["Listing"] = relationship("Listing", foreign_keys=[listing_id])
+    renter: Mapped["User"] = relationship("User", foreign_keys=[renter_id])
+    owner: Mapped["User"] = relationship("User", foreign_keys=[owner_id])
+    booking: Mapped[Optional["Booking"]] = relationship("Booking", foreign_keys=[booking_id])
     events: Mapped[list["NegotiationEvent"]] = relationship(
         "NegotiationEvent", back_populates="negotiation", cascade="all, delete-orphan"
     )
