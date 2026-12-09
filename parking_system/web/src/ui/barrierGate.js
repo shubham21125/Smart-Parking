@@ -18,15 +18,15 @@ export function renderBarrierGate({
       ? "sp-barrier--denied"
       : "";
   const strokeVar = isOpen
-    ? "var(--blue)"
+    ? "var(--vacant)"
     : isDenied
-      ? "var(--ink)"
+      ? "var(--occupied)"
       : "var(--brand)";
   const ringStrokeVar = isOpen
-    ? "var(--mid)"
+    ? "var(--vacant)"
     : isDenied
-      ? "var(--ink)"
-      : "var(--brand)";
+      ? "var(--occupied)"
+      : "var(--accent)";
   const ringDash = isDenied ? ' stroke-dasharray="5 4"' : "";
 
   const chipStatus = isOpen ? "GRANTED" : isDenied ? "DENIED" : st === "VERIFYING" ? "PENDING" : "INFO";

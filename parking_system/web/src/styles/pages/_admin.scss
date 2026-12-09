@@ -180,51 +180,50 @@
   gap: var(--sp-2);
 
   &--vacant {
-    border: 2px solid var(--blue);
-    background: var(--white);
+    border: 2px solid var(--vacant-border);
+    background: var(--surface);
   }
 
   &--occupied {
-    border: 2px solid var(--blue);
-    background: var(--blue);
+    border: 2px solid var(--occupied-border);
+    background: var(--occupied-soft);
 
-    .sp-maint-card__label,
-    .sp-maint-card__feedback,
+    .sp-maint-card__label {
+      color: var(--occupied-text);
+    }
+
+    .sp-maint-card__meta,
+    .sp-maint-card__feedback {
+      color: var(--occupied-text);
+    }
+
     .sp-maint-card__feedback--error,
     .sp-maint-card__feedback--ok {
-      color: var(--white);
-    }
-
-    .sp-maint-card__meta {
-      color: var(--mist);
-    }
-
-    .sp-chip--occupied {
-      border-color: var(--white);
+      color: var(--occupied-text);
     }
   }
 
   &--reserved {
-    border: 2px dashed var(--blue);
-    background: var(--soft);
+    border: 2px dashed var(--reserved-border);
+    background: var(--reserved-soft);
 
     .sp-maint-card__meta {
-      color: var(--ink);
+      color: var(--reserved-text);
     }
   }
 
   &--maintenance {
-    border: 2px solid var(--slate);
+    border: 2px solid var(--maintenance-border);
     background: repeating-linear-gradient(
       -45deg,
-      var(--mist) 0,
-      var(--mist) 10px,
-      var(--soft) 10px,
-      var(--soft) 14px
+      var(--maintenance-soft) 0,
+      var(--maintenance-soft) 10px,
+      var(--surface) 10px,
+      var(--surface) 14px
     );
 
     .sp-maint-card__meta {
-      color: var(--ink);
+      color: var(--maintenance-text);
     }
   }
 
@@ -319,7 +318,7 @@
 
   &__note {
     font-size: 0.8rem;
-    color: var(--muted);
+    color: var(--muted-strong);
     line-height: 1.45;
   }
 }

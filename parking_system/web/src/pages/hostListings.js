@@ -319,7 +319,7 @@ export async function mount(container, ctx) {
       earningsEl,
       html`<div class="sp-host-earnings__top">
           <div class="u-stack" style="gap: 4px;">
-            <span class="sp-host-earnings__label">Earnings Ledger</span>
+            <span class="sp-host-earnings__label">Host Payouts &amp; Settlement</span>
             <strong style="font-size: 0.96rem;">Earnings summary unavailable right now</strong>
             <span class="u-muted" style="font-size: 0.82rem;">Marketplace commission is 15%; hosts retain 85% of settled spot fees.</span>
           </div>
@@ -826,7 +826,7 @@ export async function mount(container, ctx) {
         <p>Unused listings are permanently deleted. If bookings or offers exist, the listing is paused to preserve audit history.</p>
       </div>`,
       footer: html`<button type="button" class="sp-btn" data-modal-close>Cancel</button>
-        <button type="button" class="sp-btn sp-btn--ink" id="host-delete-confirm-btn">Remove Listing</button>`,
+        <button type="button" class="sp-btn sp-btn--danger-solid" id="host-delete-confirm-btn">Remove Listing</button>`,
       onClose: () => {
         activeModalRef = null;
       },

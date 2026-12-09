@@ -15,15 +15,15 @@
   letter-spacing: 0.08em;
 
   &--online {
-    background: var(--vacant-soft);
-    border-color: var(--vacant-border);
-    color: var(--vacant-text);
+    background: var(--online-soft);
+    border-color: var(--online-border);
+    color: var(--online-text);
   }
 
   &--offline {
-    background: var(--occupied-soft);
-    border-color: var(--occupied-border);
-    color: var(--occupied-text);
+    background: var(--offline-soft);
+    border-color: var(--offline-border);
+    color: var(--offline-text);
   }
 
   &__dot {
@@ -33,11 +33,11 @@
     background: var(--reserved);
 
     .sp-live-badge--online & {
-      background: var(--vacant);
+      background: var(--online);
     }
 
     .sp-live-badge--offline & {
-      background: var(--occupied);
+      background: var(--offline);
     }
   }
 }
@@ -56,9 +56,9 @@
 .sp-cam-panel {
   position: relative;
   border-radius: var(--radius-card);
-  border: 1px solid var(--ink-border);
-  background: var(--ink);
-  color: var(--ink-text);
+  border: 1px solid var(--on-dark-hairline);
+  background: var(--dark-hero);
+  color: var(--on-dark-text);
   overflow: hidden;
   aspect-ratio: 4 / 3;
   box-shadow: var(--ink-hero-glow);
@@ -79,7 +79,7 @@
     z-index: 3;
     border-radius: 0;
     border: none;
-    background: linear-gradient(90deg, var(--ink) 25%, var(--ink-skeleton-hi) 50%, var(--ink) 75%);
+    background: linear-gradient(90deg, var(--dark-hero) 25%, var(--ink-skeleton-hi) 50%, var(--dark-hero) 75%);
     background-size: 200% 100%;
   }
 
@@ -95,12 +95,12 @@
     padding: var(--sp-4);
     text-align: center;
     background: var(--ink-backdrop);
-    color: var(--ink-text);
+    color: var(--on-dark-text);
   }
 
   &__offline-sub {
     font-size: 0.85rem;
-    color: var(--ink-muted);
+    color: var(--on-dark-muted);
   }
 
   &__scanline {

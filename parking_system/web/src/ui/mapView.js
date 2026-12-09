@@ -137,7 +137,7 @@ export function createMapView(container, initialOptions = {}) {
   const buildPinDivIcon = (label = "Spot") =>
     L.divIcon({
       className: "sp-map__pin-wrap",
-      html: `<div class="sp-map__pin" aria-label="${escapeHtml(String(label).replace(/"/g, ""))}"><span class="sp-map__pin-core"></span><span class="sp-map__pin-ring"></span></div>`,
+      html: `<div class="sp-map__pin" role="img" aria-label="${escapeHtml(String(label).replace(/"/g, ""))}"><span class="sp-map__pin-core"></span><span class="sp-map__pin-ring"></span></div>`,
       iconSize: [44, 44],
       iconAnchor: [22, 22],
     });
@@ -145,9 +145,9 @@ export function createMapView(container, initialOptions = {}) {
   const buildUserDivIcon = () =>
     L.divIcon({
       className: "sp-map__user-wrap",
-      html: '<div class="sp-map__user-dot" aria-label="Your current location"><span class="sp-map__user-pulse" aria-hidden="true"></span></div>',
-      iconSize: [28, 28],
-      iconAnchor: [14, 14],
+      html: '<div class="sp-map__user-dot" role="img" aria-label="Your current location"><span class="sp-map__user-pulse" aria-hidden="true"></span></div>',
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
     });
 
   const buildSpotDivIcon = (marker, isActive) => {
@@ -155,8 +155,8 @@ export function createMapView(container, initialOptions = {}) {
     return L.divIcon({
       className: "sp-map__spot-wrap",
       html: `<span class="sp-map__spot-chip sp-map__spot-chip--${tone} ${isActive ? "sp-map__spot-chip--active" : ""}" data-map-spot-id="${Number(marker.id)}"></span>`,
-      iconSize: [72, 34],
-      iconAnchor: [36, 17],
+      iconSize: [72, 44],
+      iconAnchor: [36, 22],
     });
   };
 
@@ -252,6 +252,7 @@ export function createMapView(container, initialOptions = {}) {
       userMarker = L.marker([lat, lng], {
         icon: buildUserDivIcon(),
         interactive: false,
+        keyboard: false,
       }).addTo(leafletMap);
     }
 
@@ -613,6 +614,9 @@ export function createMapView(container, initialOptions = {}) {
       zoomControl: true,
       attributionControl: true,
     });
+    leafletMap.attributionControl?.setPrefix(
+      '<a href="https://leafletjs.com" title="A JavaScript library for interactive maps" target="_blank" rel="noopener noreferrer">Leaflet</a>'
+    );
 
     tileLayer = L.tileLayer(OSM_TILE_URL, {
       attribution: OSM_ATTRIBUTION,

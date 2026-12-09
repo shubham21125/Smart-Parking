@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Strict Edition Blue static palette gate:
- * 1) Zero color literals anywhere in web/src/ (or index.html / favicon.svg? Wait: SVG icons/favicon can have Edition Blue, JS/SCSS outside _tokens.scss must have 0 color literals!).
- * 2) _tokens.scss itself contains ZERO colors (even inside comments) outside the 7 Edition Blue channels.
+ * Strict Emerald Slate static palette gate:
+ * 1) Zero color literals anywhere in web/src/ outside _tokens.scss, and favicon.svg uses only Emerald Slate colors.
+ * 2) _tokens.scss itself contains ZERO colors (even inside comments) outside the defined Emerald Slate tokens,
+ *    and any color-mix() mixes strictly with transparent.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -14,23 +15,68 @@ const WEB_SRC = path.join(ROOT, "web", "src");
 const TOKENS_FILE = path.join(WEB_SRC, "styles", "abstracts", "_tokens.scss");
 
 const ALLOWED_HEX = new Set([
-  "#EDE8F5", // mist
-  "#ADBBDA", // soft
-  "#8697C4", // slate
-  "#7091E6", // mid
-  "#3D52A0", // blue
-  "#FFFFFF", // white
-  "#212D58", // ink
+  // Surfaces & light text
+  "#F8FAFC",
+  "#FFFFFF",
+  "#E2E8F0",
+  "#F1F5F9",
+  "#0F172A",
+  "#64748B",
+  "#475569",
+  // Dark surfaces
+  "#101A15",
+  "#153D29",
+  "#080D0B",
+  "#A7B8AE",
+  // Brand
+  "#16A34A",
+  "#15803D",
+  "#166534",
+  "#22C55E",
+  // Status triads
+  "#DCFCE7",
+  "#DC2626",
+  "#B91C1C",
+  "#FEE2E2",
+  "#D97706",
+  "#92400E",
+  "#FEF3C7",
+  "#0D9488",
+  "#0F766E",
+  "#CCFBF1",
+  // Charts extras
+  "#86EFAC",
+  "#334155",
 ]);
 
 const ALLOWED_RGB_KEYS = new Set([
-  "237,232,245",
-  "173,187,218",
-  "134,151,196",
-  "112,145,230",
-  "61,82,160",
-  "255,255,255",
-  "33,45,88",
+  "248,250,252", // #F8FAFC
+  "255,255,255", // #FFFFFF
+  "226,232,240", // #E2E8F0
+  "241,245,249", // #F1F5F9
+  "15,23,42",    // #0F172A
+  "100,116,139", // #64748B
+  "71,85,105",   // #475569
+  "16,26,21",    // #101A15
+  "21,61,41",    // #153D29
+  "8,13,11",     // #080D0B
+  "167,184,174", // #A7B8AE
+  "22,163,74",   // #16A34A
+  "21,128,61",   // #15803D
+  "22,101,52",   // #166534
+  "34,197,94",   // #22C55E
+  "220,252,231", // #DCFCE7
+  "220,38,38",   // #DC2626
+  "185,28,28",   // #B91C1C
+  "254,226,226", // #FEE2E2
+  "217,119,6",   // #D97706
+  "146,64,14",   // #92400E
+  "254,243,199", // #FEF3C7
+  "13,148,136",  // #0D9488
+  "15,118,110",  // #0F766E
+  "204,251,241", // #CCFBF1
+  "134,239,172", // #86EFAC
+  "51,65,85",    // #334155
 ]);
 
 function walkFiles(dir) {
@@ -58,16 +104,13 @@ for (const file of allSrcFiles) {
   const rel = path.relative(ROOT, file).replace(/\\/g, "/");
   const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
   lines.forEach((line, idx) => {
-    // Strip JS/SCSS single-line comments? Wait: check code lines AND SCSS hex/rgb anywhere outside _tokens.scss!
     let m;
     LITERAL_RE.lastIndex = 0;
     while ((m = LITERAL_RE.exec(line)) !== null) {
-      // Skip URL hashes like #/find or href="#..." in HTML template literals
       const match = m[0];
       if (match.startsWith("#")) {
         const before = line.slice(0, m.index);
         const after = line.slice(m.index + match.length);
-        // If used inside CSS selector id e.g. "#book-step-alert" it won't match pure hex unless e.g. #deadbe; check length/word context
         if (before.endsWith('href="') || before.includes("location.hash") || /^-[a-z]/i.test(after)) continue;
       }
       outsideViolations.push(`${rel}:${idx + 1}: color literal '${match}' -> ${line.trim()}`);
@@ -129,7 +172,7 @@ if (fs.existsSync(FAVICON)) {
   }
 }
 
-console.log(`Static Palette Check:`);
+console.log(`Static Palette Check (Emerald Slate):`);
 console.log(`- Color literals outside _tokens.scss: ${outsideViolations.length}`);
 console.log(`- Disallowed colors in _tokens.scss: ${tokenViolations.length}`);
 

@@ -147,7 +147,7 @@ export async function mount(container, ctx) {
             label: "Upcoming Reservations",
             value: "—",
             delta: "From live slot windows",
-            tone: "reserved",
+            tone: "brand",
           })}
         </div>
         <div data-hero-stat>
@@ -156,7 +156,7 @@ export async function mount(container, ctx) {
             label: "Camera Status",
             value: "Checking...",
             delta: "Vision worker",
-            tone: "info",
+            tone: "online",
           })}
         </div>
       </section>
@@ -193,8 +193,8 @@ export async function mount(container, ctx) {
         </div>
         <div class="sp-how-strip" data-how-strip>
           <div class="sp-how-strip__track">
-            <svg class="sp-how-strip__svg" viewBox="0 0 1000 4" preserveAspectRatio="none" aria-hidden="true">
-              <line class="sp-how-strip__line" data-how-line x1="0" y1="2" x2="1000" y2="2" />
+            <svg class="sp-how-strip__svg" viewBox="0 0 1000 4" preserveAspectRatio="none" fill="none" aria-hidden="true">
+              <line class="sp-how-strip__line" data-how-line x1="0" y1="2" x2="1000" y2="2" fill="none" />
             </svg>
             <div class="sp-how-strip__steps">
               ${HOW_STEPS.map(
@@ -223,8 +223,16 @@ export async function mount(container, ctx) {
   const occDeltaEl = container.querySelector("#home-kpi-occ .sp-kpi__delta");
   const upValEl = container.querySelector("#home-kpi-upcoming [data-kpi-value]");
   const upDeltaEl = container.querySelector("#home-kpi-upcoming .sp-kpi__delta");
+  const camKpiEl = container.querySelector("#home-kpi-cam");
   const camValEl = container.querySelector("#home-kpi-cam [data-kpi-value]");
   const camDeltaEl = container.querySelector("#home-kpi-cam .sp-kpi__delta");
+
+  const setCamTone = (mode) => {
+    if (!camKpiEl) return;
+    camKpiEl.classList.toggle("sp-kpi--online", mode === "online");
+    camKpiEl.classList.toggle("sp-kpi--offline", mode === "offline");
+    camKpiEl.classList.toggle("sp-kpi--reserved", mode === "starting");
+  };
 
   const setOfflineUI = () => {
     if (!mounted) return;
@@ -237,6 +245,7 @@ export async function mount(container, ctx) {
     if (upDeltaEl) upDeltaEl.textContent = "Offline";
     camValEl.textContent = "Offline";
     if (camDeltaEl) camDeltaEl.textContent = "Connection error";
+    setCamTone("offline");
   };
 
   const loadTelemetry = async () => {
@@ -270,6 +279,7 @@ export async function mount(container, ctx) {
       const camState = visionRes?.status || "unknown";
       const camLabel =
         camState === "online" ? "Online" : camState === "starting" ? "Starting" : "Camera Offline";
+      setCamTone(camState === "online" ? "online" : camState === "starting" ? "starting" : "offline");
       camValEl.textContent = camLabel;
       if (camDeltaEl) camDeltaEl.textContent = `Source: ${visionRes?.source || "synthetic"}`;
     } catch (err) {

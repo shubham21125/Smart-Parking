@@ -5,13 +5,21 @@
   overflow: hidden;
   padding: var(--sp-8);
   border-radius: var(--radius-card);
-  border: 1px solid var(--soft);
+  border: 1px solid var(--on-dark-hairline);
   background: var(--brand-hero-grad);
-  color: var(--ink);
+  color: var(--on-dark-text);
   box-shadow: var(--shadow-lift);
 
   @include m.mobile {
     padding: var(--sp-6) var(--sp-4);
+  }
+
+  .sp-brand-logo__tile {
+    fill: var(--highlight);
+  }
+
+  .sp-brand-logo__glyph {
+    fill: var(--dark-hero);
   }
 
   &__brand-row {
@@ -26,7 +34,7 @@
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--blue);
+    color: var(--highlight);
   }
 
   &__headline {
@@ -35,19 +43,19 @@
     font-weight: 300;
     line-height: 1.06;
     letter-spacing: -0.04em;
-    color: var(--ink);
+    color: var(--on-dark-text);
   }
 
   &__char {
     display: inline-block;
     font-weight: 300;
-    color: var(--ink);
+    color: var(--on-dark-text);
   }
 
   &__subtitle {
     margin-top: var(--sp-3);
     max-width: 64ch;
-    color: var(--ink);
+    color: var(--on-dark-muted);
     font-size: 1.02rem;
   }
 
@@ -56,6 +64,39 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-3);
+
+    .sp-btn--primary {
+      background: var(--highlight);
+      border-color: var(--highlight);
+      color: var(--ink);
+      font-weight: 700;
+
+      &:hover:not(:disabled) {
+        background: var(--chart-5);
+        border-color: var(--chart-5);
+        color: var(--ink);
+      }
+
+      &:focus-visible {
+        @include m.focus-ring-light;
+      }
+    }
+
+    .sp-btn--secondary {
+      background: transparent;
+      border-color: var(--on-dark-hairline);
+      color: var(--on-dark-text);
+
+      &:hover:not(:disabled) {
+        background: var(--on-dark-hover);
+        border-color: var(--highlight);
+        color: var(--on-dark-text);
+      }
+
+      &:focus-visible {
+        @include m.focus-ring-light;
+      }
+    }
   }
 }
 
@@ -88,20 +129,28 @@
 
 .sp-feature-card {
   @include m.card-surface(false);
+  border-top: 3px solid var(--accent);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: var(--sp-3);
   padding: var(--sp-4);
   min-height: 168px;
-  color: var(--ink);
+  color: var(--text);
   text-decoration: none;
   transform-style: preserve-3d;
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 
   &:hover {
-    border-color: var(--blue);
+    transform: translateY(-2px);
+    border-color: var(--accent);
     box-shadow: var(--shadow-lift);
+  }
+
+  @include m.reduced-motion {
+    &:hover {
+      transform: none;
+    }
   }
 
   &__top {
@@ -118,21 +167,21 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--mist);
-    border: 1px solid var(--blue);
-    color: var(--blue);
+    background: var(--vacant-soft);
+    border: 1px solid var(--vacant-border);
+    color: var(--vacant-text);
   }
 
   &__title {
     margin-top: var(--sp-2);
     font-size: 1.02rem;
-    color: var(--ink);
+    color: var(--text);
   }
 
   &__desc {
     margin-top: var(--sp-1);
     font-size: 0.84rem;
-    color: var(--blue);
+    color: var(--muted);
   }
 
   &__link {
@@ -141,7 +190,7 @@
     gap: var(--sp-2);
     font-size: 0.82rem;
     font-weight: 600;
-    color: var(--blue);
+    color: var(--brand);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -149,6 +198,7 @@
 
 .sp-how-strip {
   @include m.card-surface(false);
+  border-top: 3px solid var(--accent);
   position: relative;
   padding: var(--sp-6);
 
@@ -163,6 +213,7 @@
     top: 22px;
     width: 80%;
     height: 4px;
+    fill: none;
     pointer-events: none;
 
     @include m.mobile {
@@ -171,7 +222,8 @@
   }
 
   &__line {
-    stroke: var(--brand);
+    fill: none;
+    stroke: var(--accent);
     stroke-width: 2.5;
     stroke-linecap: round;
     opacity: 0.45;
@@ -199,9 +251,9 @@
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    background: var(--mist);
-    border: 2px solid var(--blue);
-    color: var(--ink);
+    background: var(--vacant-soft);
+    border: 2px solid var(--vacant-border);
+    color: var(--vacant-text);
     font-family: var(--font-mono);
     font-weight: 700;
     display: inline-flex;

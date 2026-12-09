@@ -40,6 +40,11 @@
   overflow-y: auto;
   padding-right: 2px;
 
+  &:focus-visible {
+    @include m.focus-ring;
+    border-radius: var(--radius-ctrl);
+  }
+
   &__item {
     padding: var(--sp-3) var(--sp-4);
     border-radius: var(--radius-ctrl);

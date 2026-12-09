@@ -661,9 +661,9 @@ export async function mount(container, ctx) {
         cardBody,
         html`<div class="u-stack" style="gap: 14px;" id="spot-booking-success">
           <div class="sp-success-banner" role="status">
-            <svg class="sp-success-banner__check" id="spot-success-check" viewBox="0 0 52 52" fill="none" aria-hidden="true">
-              <circle data-check-stroke cx="26" cy="26" r="22" stroke="currentColor" stroke-width="3" />
-              <path data-check-stroke d="M16 26.5 23 33.5 37 19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            <svg class="sp-success-banner__check" id="spot-success-check" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle data-check-stroke cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+              <path data-check-stroke d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <div>
               <div class="sp-success-banner__title">Reservation #${bk.id} Confirmed</div>
@@ -1222,7 +1222,7 @@ export async function mount(container, ctx) {
             <div class="sp-card__header">
               <div>
                 <h2 class="sp-card__title">${iconSvg("calendar", { size: 17 })} Next 14 Days Availability (${tz})</h2>
-                <p class="sp-card__subtitle">Blue bars indicate bookable windows; striped slate segments indicate booked busy capacity.</p>
+                <p class="sp-card__subtitle">Emerald green bars indicate bookable windows; striped slate segments indicate booked busy capacity.</p>
               </div>
             </div>
             <div class="sp-card__body">

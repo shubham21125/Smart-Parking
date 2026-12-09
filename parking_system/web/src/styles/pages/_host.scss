@@ -176,7 +176,7 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
     font-size: 0.82rem;
-    color: var(--muted);
+    color: var(--muted-strong);
   }
 
   &__rate {
@@ -204,14 +204,14 @@
     color var(--dur-fast) var(--ease-out);
 
   &:hover {
-    color: var(--blue);
-    border-color: var(--blue);
+    color: var(--brand);
+    border-color: var(--brand);
   }
 
   &.is-active {
-    background: var(--soft);
-    border-color: var(--blue);
-    color: var(--ink);
+    background: var(--vacant-soft);
+    border-color: var(--vacant-border);
+    color: var(--vacant-text);
     font-weight: 700;
   }
 

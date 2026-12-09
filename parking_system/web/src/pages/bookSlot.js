@@ -719,9 +719,9 @@ export async function mount(container, ctx) {
       </div>
 
       <div class="sp-success-banner" role="status">
-        <svg class="sp-success-banner__check" id="book-success-check" viewBox="0 0 52 52" fill="none" aria-hidden="true">
-          <circle data-check-stroke cx="26" cy="26" r="22" stroke="currentColor" stroke-width="3" />
-          <path data-check-stroke d="M16 26.5 23 33.5 37 19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+        <svg class="sp-success-banner__check" id="book-success-check" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle data-check-stroke cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+          <path data-check-stroke d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
         <div>
           <div class="sp-success-banner__title">Reservation #${b.id} Confirmed</div>
@@ -1137,7 +1137,7 @@ export async function mount(container, ctx) {
         <p class="u-muted" style="font-size: 0.84rem;">This immediately releases the bay for other drivers and cannot be undone.</p>
       </div>`,
       footer: html`<button type="button" class="sp-btn" data-modal-close>Keep Reservation</button>
-        <button type="button" class="sp-btn sp-btn--ink" id="book-confirm-cancel-btn">
+        <button type="button" class="sp-btn sp-btn--danger-solid" id="book-confirm-cancel-btn">
           <span>Yes, Cancel Booking</span>
         </button>`,
       onClose: () => {

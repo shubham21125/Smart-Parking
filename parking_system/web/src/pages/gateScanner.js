@@ -209,7 +209,7 @@ export function mount(container, ctx) {
 
     setSafeHtml(
       logsBodyEl,
-      html`<div class="sp-timeline" id="gate-timeline-list">
+      html`<div class="sp-timeline" id="gate-timeline-list" tabindex="0" role="region" aria-label="Recent gate scan timeline">
         ${rows.map(renderTimelineItem)}
       </div>`
     );

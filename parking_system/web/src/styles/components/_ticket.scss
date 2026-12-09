@@ -87,16 +87,16 @@
     margin-top: var(--sp-2);
     padding: 8px 10px;
     border-radius: var(--radius-ctrl);
-    background: var(--mist);
-    border: 1.5px solid var(--blue);
-    color: var(--ink);
+    background: var(--vacant-soft);
+    border: 1.5px solid var(--vacant-border);
+    color: var(--text);
     font-size: 0.85rem;
     word-break: break-word;
   }
 
   &__address-label {
     font-weight: 700;
-    color: var(--blue);
+    color: var(--vacant-text);
   }
 
   &__window {

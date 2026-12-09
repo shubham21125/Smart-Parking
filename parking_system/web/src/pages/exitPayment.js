@@ -223,7 +223,7 @@ export function mount(container, ctx) {
                   </button>
                 </div>
               </div>`
-            : html`<div class="sp-card" style="box-shadow: none; background: var(--surface-2);">
+            : html`<div class="sp-card sp-surface-2" style="box-shadow: none; background: var(--surface-2);">
                 <div class="sp-card__body u-stack">
                   <div style="font-weight: 700;">How Exit Billing Works</div>
                   <p class="u-muted" style="font-size: 0.88rem; line-height: 1.5;">
@@ -485,9 +485,9 @@ export function mount(container, ctx) {
       </div>
 
       <div class="sp-success-banner" role="status">
-        <svg class="sp-success-banner__check" id="exit-success-check" viewBox="0 0 52 52" fill="none" aria-hidden="true">
-          <circle data-check-stroke cx="26" cy="26" r="22" stroke="currentColor" stroke-width="3" />
-          <path data-check-stroke d="M16 26.5 23 33.5 37 19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+        <svg class="sp-success-banner__check" id="exit-success-check" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle data-check-stroke cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+          <path data-check-stroke d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
         <div>
           <div class="sp-success-banner__title">
@@ -641,7 +641,7 @@ export function mount(container, ctx) {
     if (!state.scanAlert) {
       setSafeHtml(
         area,
-        html`<div class="sp-card" style="box-shadow: none; background: var(--surface-2);">
+        html`<div class="sp-card sp-surface-2" style="box-shadow: none; background: var(--surface-2);">
           <div class="sp-card__body u-stack">
             <div style="font-weight: 700;">Ready for Next Exit QR</div>
             <p class="u-muted" style="font-size: 0.88rem;">

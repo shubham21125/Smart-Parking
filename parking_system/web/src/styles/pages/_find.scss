@@ -234,15 +234,15 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    background: var(--blue);
+    background: var(--brand);
 
     &--busy {
       background: repeating-linear-gradient(
         -45deg,
-        var(--ink) 0,
-        var(--ink) 4px,
-        var(--soft) 4px,
-        var(--soft) 8px
+        var(--muted-strong) 0,
+        var(--muted-strong) 4px,
+        var(--border) 4px,
+        var(--border) 8px
       );
     }
   }
@@ -288,9 +288,9 @@
 .sp-spot-address-box {
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-ctrl);
-  border: 1.5px solid var(--blue);
-  background: var(--mist);
-  color: var(--ink);
+  border: 1.5px solid var(--vacant-border);
+  background: var(--vacant-soft);
+  color: var(--text);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -300,7 +300,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--blue);
+    color: var(--vacant-text);
   }
 
   &__value {
@@ -311,6 +311,6 @@
 
   &__note {
     font-size: 0.8rem;
-    color: var(--ink);
+    color: var(--vacant-text);
   }
 }

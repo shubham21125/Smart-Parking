@@ -55,7 +55,7 @@ const CHART_DEFS = [
   {
     id: "vehicle",
     title: "Vehicle Mix",
-    desc: "Booking share across CAR (solid blue) and BIKE (hatched mid blue) vehicles.",
+    desc: "Booking share across CAR (solid slate black) and BIKE (hatched emerald green) vehicles.",
     ariaLabel: "Doughnut chart displaying CAR and BIKE booking counts and revenue",
   },
   {
@@ -442,17 +442,17 @@ export async function mount(container, ctx) {
           <div class="sp-admin-kpi-group__title">Revenue (${a.days}d window)</div>
           <div class="sp-admin-kpi-group__grid">
             ${renderAdminKpiCardHtml({ key: "total_revenue_rs", label: "Total Revenue", rawValue: a.total_revenue_rs, money: true, tone: "brand" })}
-            ${renderAdminKpiCardHtml({ key: "base_revenue_rs", label: "Base Fee Revenue", rawValue: a.base_revenue_rs, money: true, tone: "vacant" })}
-            ${renderAdminKpiCardHtml({ key: "overstay_revenue_rs", label: "Overstay Revenue", rawValue: a.overstay_revenue_rs, money: true, tone: "reserved" })}
+            ${renderAdminKpiCardHtml({ key: "base_revenue_rs", label: "Base Fee Revenue", rawValue: a.base_revenue_rs, money: true, tone: "brand" })}
+            ${renderAdminKpiCardHtml({ key: "overstay_revenue_rs", label: "Overstay Revenue", rawValue: a.overstay_revenue_rs, money: true, tone: "brand" })}
           </div>
         </div>
 
         <div class="sp-admin-kpi-group">
           <div class="sp-admin-kpi-group__title">Bookings Breakdown</div>
           <div class="sp-admin-kpi-group__grid sp-admin-kpi-group__grid--six">
-            ${renderAdminKpiCardHtml({ key: "total_bookings", label: "Total Bookings", rawValue: a.total_bookings, tone: "info" })}
+            ${renderAdminKpiCardHtml({ key: "total_bookings", label: "Total Bookings", rawValue: a.total_bookings, tone: "brand" })}
             ${renderAdminKpiCardHtml({ key: "completed_bookings", label: "Completed", rawValue: a.completed_bookings, tone: "vacant" })}
-            ${renderAdminKpiCardHtml({ key: "active_bookings", label: "Active Inside", rawValue: a.active_bookings, tone: "brand" })}
+            ${renderAdminKpiCardHtml({ key: "active_bookings", label: "Active Inside", rawValue: a.active_bookings, tone: "online" })}
             ${renderAdminKpiCardHtml({ key: "reserved_bookings", label: "Reserved", rawValue: a.reserved_bookings, tone: "reserved" })}
             ${renderAdminKpiCardHtml({ key: "expired_bookings", label: "Expired", rawValue: a.expired_bookings, tone: "occupied" })}
             ${renderAdminKpiCardHtml({ key: "cancelled_bookings", label: "Cancelled", rawValue: a.cancelled_bookings, tone: "maintenance" })}
@@ -462,15 +462,15 @@ export async function mount(container, ctx) {
         <div class="sp-admin-kpi-group">
           <div class="sp-admin-kpi-group__title">Occupancy & Operations</div>
           <div class="sp-admin-kpi-group__grid sp-admin-kpi-group__grid--five">
-            ${renderAdminKpiCardHtml({ key: "total_slots", label: "Total Slots", rawValue: a.total_slots, tone: "info" })}
+            ${renderAdminKpiCardHtml({ key: "total_slots", label: "Total Slots", rawValue: a.total_slots, tone: "brand" })}
             ${renderAdminKpiCardHtml({ key: "free_slots", label: "Free Slots", rawValue: a.free_slots, tone: "vacant" })}
             ${renderAdminKpiCardHtml({ key: "occupied_slots", label: "Occupied Slots", rawValue: a.occupied_slots, tone: "occupied" })}
             ${renderAdminKpiCardHtml({ key: "maintenance_slots", label: "Maintenance Slots", rawValue: a.maintenance_slots, tone: "maintenance" })}
             ${renderAdminKpiCardHtml({ key: "current_occupancy_pct", label: "Current Occupancy", rawValue: a.current_occupancy_pct, suffix: "%", decimals: 1, tone: "brand" })}
           </div>
           <div class="sp-admin-kpi-group__grid sp-admin-kpi-group__grid--two">
-            ${renderAdminKpiCardHtml({ key: "no_show_rate_pct", label: "No-Show Rate", rawValue: a.no_show_rate_pct, suffix: "%", decimals: 1, tone: "reserved" })}
-            ${renderAdminKpiCardHtml({ key: "avg_duration_minutes", label: "Avg Stay Duration", rawValue: a.avg_duration_minutes, suffix: " min", decimals: 1, tone: "info" })}
+            ${renderAdminKpiCardHtml({ key: "no_show_rate_pct", label: "No-Show Rate", rawValue: a.no_show_rate_pct, suffix: "%", decimals: 1, tone: "brand" })}
+            ${renderAdminKpiCardHtml({ key: "avg_duration_minutes", label: "Avg Stay Duration", rawValue: a.avg_duration_minutes, suffix: " min", decimals: 1, tone: "brand" })}
           </div>
         </div>
       `
@@ -1242,7 +1242,7 @@ export async function mount(container, ctx) {
         </div>
       </div>`,
       footer: html`<button type="button" class="sp-btn" data-modal-close>Cancel</button>
-        <button type="button" class="sp-btn sp-btn--ink" id="admin-reject-confirm-btn">Confirm Rejection</button>`,
+        <button type="button" class="sp-btn sp-btn--danger-solid" id="admin-reject-confirm-btn">Confirm Rejection</button>`,
     });
 
     const reasonInput = modal.element.querySelector("#admin-reject-reason");

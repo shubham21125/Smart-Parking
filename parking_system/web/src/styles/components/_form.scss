@@ -62,14 +62,14 @@
   right: 2px;
   top: 50%;
   transform: translateY(-50%);
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border: none;
   border-radius: var(--radius-ctrl);
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-strong);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -128,11 +128,11 @@
 .sp-alert {
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-ctrl);
-  border: 1px solid var(--soft);
+  border: 1px solid var(--border);
   border-left-width: 6px;
   border-left-color: var(--alert-info-bar);
-  background: var(--white);
-  color: var(--ink);
+  background: var(--surface);
+  color: var(--text);
   box-shadow: var(--shadow-card);
   font-size: 0.9rem;
 
@@ -148,15 +148,17 @@
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
-    color: var(--ink);
+    color: var(--online);
 
-    .sp-alert--success & { color: var(--blue); }
+    .sp-alert--success & { color: var(--vacant); }
+    .sp-alert--warning & { color: var(--reserved); }
+    .sp-alert--error & { color: var(--occupied); }
   }
 
   &__prefix {
     font-weight: 800;
     font-size: 0.9rem;
-    color: var(--ink);
+    color: var(--text);
   }
 
   &__title {
@@ -169,7 +171,7 @@
     font-family: var(--font-mono);
     font-size: 0.78rem;
     word-break: break-word;
-    color: var(--ink);
+    color: var(--text);
   }
 
   &__actions {
@@ -179,8 +181,8 @@
     gap: var(--sp-2);
   }
 
-  &--info { border-left-color: var(--alert-info-bar); background: var(--white); color: var(--ink); }
-  &--success { border-left-color: var(--alert-success-bar); background: var(--white); color: var(--ink); }
-  &--warning { border-left-color: var(--alert-warning-bar); background: var(--white); color: var(--ink); }
-  &--error { border-left-color: var(--alert-error-bar); background: var(--white); color: var(--ink); }
+  &--info { border-left-color: var(--alert-info-bar); background: var(--surface); color: var(--text); }
+  &--success { border-left-color: var(--alert-success-bar); background: var(--surface); color: var(--text); }
+  &--warning { border-left-color: var(--alert-warning-bar); background: var(--surface); color: var(--text); }
+  &--error { border-left-color: var(--alert-error-bar); background: var(--surface); color: var(--text); }
 }

@@ -31,10 +31,10 @@
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-ctrl);
-  border: 1px solid var(--soft);
+  border: 1px solid var(--border);
   border-left-width: 6px;
-  background: var(--white);
-  color: var(--ink);
+  background: var(--surface);
+  color: var(--text);
   box-shadow: var(--shadow-lift);
 
   &--info { border-left-color: var(--alert-info-bar); }
@@ -48,14 +48,17 @@
     justify-content: center;
     flex-shrink: 0;
     margin-top: 2px;
-    color: var(--ink);
+    color: var(--text);
 
-    .sp-toast--success & { color: var(--blue); }
+    .sp-toast--success & { color: var(--vacant); }
+    .sp-toast--info & { color: var(--online); }
+    .sp-toast--warning & { color: var(--reserved); }
+    .sp-toast--error & { color: var(--occupied); }
   }
 
   &__prefix {
     font-weight: 800;
-    color: var(--ink);
+    color: var(--text);
   }
 
   &__body {
@@ -76,12 +79,14 @@
   }
 
   &__close {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     border-radius: var(--radius-ctrl);
     border: 1px solid transparent;
     background: transparent;
-    color: var(--muted);
+    color: var(--muted-strong);
     cursor: pointer;
     flex-shrink: 0;
     display: inline-flex;
@@ -92,6 +97,10 @@
       color: var(--text);
       background: var(--surface-2);
     }
+
+    &:focus-visible {
+      @include m.focus-ring;
+    }
   }
 
   &__progress {
@@ -101,6 +110,10 @@
     bottom: 0;
     height: 3px;
     transform-origin: left center;
-    background: var(--brand);
+    background: var(--accent);
+
+    .sp-toast--info & { background: var(--online); }
+    .sp-toast--warning & { background: var(--reserved); }
+    .sp-toast--error & { background: var(--occupied); }
   }
 }

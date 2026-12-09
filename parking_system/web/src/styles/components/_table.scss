@@ -7,6 +7,10 @@
   border-radius: var(--radius-card);
   background: var(--surface);
   -webkit-overflow-scrolling: touch;
+
+  &:focus-visible {
+    @include m.focus-ring;
+  }
 }
 
 .sp-table {
@@ -19,7 +23,7 @@
     top: 0;
     z-index: 2;
     background: var(--surface-2);
-    color: var(--muted);
+    color: var(--muted-strong);
     font-size: 0.74rem;
     font-weight: 600;
     text-transform: uppercase;

@@ -8,9 +8,9 @@
   min-height: 44px;
   padding: var(--sp-2) var(--sp-4);
   border-radius: var(--radius-ctrl);
-  border: 1px solid var(--blue);
-  background: var(--white);
-  color: var(--blue);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   text-decoration: none;
   font-weight: 600;
   font-size: 0.92rem;
@@ -20,9 +20,9 @@
   transition: transform 140ms ease, box-shadow 180ms ease, border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 
   &:hover:not(:disabled) {
-    background: var(--mist);
-    border-color: var(--ink);
-    color: var(--ink);
+    background: var(--surface-2);
+    border-color: var(--muted-strong);
+    color: var(--text);
     box-shadow: var(--shadow-card);
   }
 
@@ -35,94 +35,104 @@
   }
 
   &:disabled {
-    background: var(--soft);
-    border-color: var(--soft);
+    background: var(--surface-2);
+    border-color: var(--border);
     color: var(--disabled-fg);
     opacity: 1;
     cursor: not-allowed;
   }
 
   &--primary {
-    background: var(--blue);
-    color: var(--white);
-    border: 1px solid var(--blue);
+    background: var(--brand);
+    color: var(--text-on-brand);
+    border: 1px solid var(--brand);
     box-shadow: var(--shadow-btn-primary);
 
     &:hover:not(:disabled) {
-      background: var(--ink);
-      border-color: var(--ink);
-      color: var(--white);
+      background: var(--brand-hover);
+      border-color: var(--brand-hover);
+      color: var(--text-on-brand);
       box-shadow: var(--shadow-btn-primary-hover);
       transform: translateY(-1px);
     }
 
     &:disabled {
-      background: var(--soft);
-      border-color: var(--soft);
+      background: var(--surface-2);
+      border-color: var(--border);
       color: var(--disabled-fg);
       box-shadow: none;
     }
   }
 
   &--secondary {
-    background: var(--white);
-    color: var(--blue);
-    border: 1px solid var(--blue);
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
 
     &:hover:not(:disabled) {
-      background: var(--mist);
-      border-color: var(--ink);
-      color: var(--ink);
+      background: var(--surface-2);
+      border-color: var(--muted-strong);
+      color: var(--text);
     }
   }
 
   &--danger {
-    background: var(--white);
-    color: var(--ink);
-    border: 1.5px solid var(--ink);
+    background: var(--surface);
+    color: var(--occupied-text);
+    border: 1.5px solid var(--occupied-text);
 
     &:hover:not(:disabled) {
-      background: var(--mist);
-      border-color: var(--ink);
-      color: var(--ink);
+      background: var(--occupied-soft);
+      border-color: var(--occupied-text);
+      color: var(--occupied-text);
       box-shadow: var(--shadow-card);
     }
   }
 
-  &--ink {
-    background: var(--ink);
-    color: var(--white);
-    border: 1px solid var(--ink);
+  &--danger-solid {
+    background: var(--occupied-text);
+    color: var(--text-on-brand);
+    border: 1px solid var(--occupied-text);
     box-shadow: var(--shadow-btn-primary);
 
     &:hover:not(:disabled) {
-      background: var(--blue);
-      border-color: var(--blue);
-      color: var(--white);
+      background: var(--occupied);
+      border-color: var(--occupied);
+      color: var(--text-on-brand);
+      box-shadow: var(--shadow-btn-primary-hover);
+    }
+  }
+
+  &--ink {
+    background: var(--text);
+    color: var(--text-on-brand);
+    border: 1px solid var(--text);
+    box-shadow: var(--shadow-btn-primary);
+
+    &:hover:not(:disabled) {
+      background: var(--brand-hover);
+      border-color: var(--brand-hover);
+      color: var(--text-on-brand);
     }
   }
 
   &--ghost {
     background: transparent;
     border-color: transparent;
-    color: var(--blue);
+    color: var(--brand);
 
     &:hover:not(:disabled) {
-      background: var(--mist);
-      border-color: var(--soft);
-      color: var(--ink);
+      background: var(--surface-2);
+      border-color: transparent;
+      color: var(--brand-hover);
       box-shadow: none;
     }
   }
 
   &--sm {
-    min-height: 36px;
+    min-height: 44px;
     padding: var(--sp-1) var(--sp-3);
-    font-size: 0.82rem;
-
-    @include m.mobile {
-      min-height: 44px;
-    }
+    font-size: 0.84rem;
   }
 
   &--block {

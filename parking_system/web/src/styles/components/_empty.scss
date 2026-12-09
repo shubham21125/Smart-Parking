@@ -3,6 +3,7 @@
 .sp-empty,
 .sp-locked {
   @include m.card-surface(false);
+  border-top: 3px solid var(--accent);
   padding: var(--sp-8) var(--sp-6);
   text-align: center;
   display: flex;
@@ -17,15 +18,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--mist);
-    border: 1.5px solid var(--blue);
-    color: var(--blue);
+    background: var(--vacant-soft);
+    border: 1.5px solid var(--vacant-border);
+    color: var(--vacant-text);
   }
 
   &--locked &__icon {
-    color: var(--ink);
-    background: var(--soft);
-    border: 2px dashed var(--ink);
+    color: var(--reserved-text);
+    background: var(--reserved-soft);
+    border: 2px dashed var(--reserved-border);
   }
 
   &__title {

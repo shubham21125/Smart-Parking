@@ -2,10 +2,24 @@
 
 .sp-card {
   @include m.card-surface(false);
+  border-top: 3px solid var(--accent);
   padding: var(--sp-4);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lift);
+  }
+
+  @include m.reduced-motion {
+    &:hover {
+      transform: none;
+    }
+  }
 
   &--raised {
     @include m.card-surface(true);
+    border-top: 3px solid var(--accent);
   }
 
   &__header {
@@ -23,15 +37,23 @@
   }
 
   &__icon {
-    color: var(--brand);
+    color: var(--accent);
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
   }
 
   &__title {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
     font-size: 1.05rem;
     font-weight: 700;
+
+    svg {
+      flex-shrink: 0;
+      color: var(--accent);
+    }
   }
 
   &__subtitle {

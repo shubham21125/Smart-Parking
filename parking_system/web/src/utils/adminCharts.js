@@ -75,13 +75,6 @@ export function resolveChartTokens() {
     return val || fallback;
   };
   return {
-    white: read("--white", ""),
-    mist: read("--mist", ""),
-    soft: read("--soft", ""),
-    slate: read("--slate", ""),
-    mid: read("--mid", ""),
-    blue: read("--blue", ""),
-    ink: read("--ink", ""),
     chart1: read("--chart-1", ""),
     chart2: read("--chart-2", ""),
     chart3: read("--chart-3", ""),
@@ -93,6 +86,7 @@ export function resolveChartTokens() {
     surface2: read("--surface-2", ""),
     text: read("--text", ""),
     muted: read("--muted", ""),
+    mutedStrong: read("--muted-strong", ""),
     border: read("--border", ""),
     grid: read("--chart-grid", ""),
     fontSans: read("--font-sans", "sans-serif"),
@@ -241,8 +235,8 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "bar",
             label: "Revenue (Rs)",
             data: daily.map((d) => d.revenue_rs),
-            backgroundColor: t.blue,
-            borderColor: t.ink,
+            backgroundColor: t.chart1,
+            borderColor: t.chart2,
             borderWidth: 1.5,
             borderRadius: 4,
             yAxisID: "yRev",
@@ -252,8 +246,11 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "line",
             label: "Bookings",
             data: daily.map((d) => d.bookings),
-            borderColor: t.mid,
-            backgroundColor: t.mid,
+            borderColor: t.chart2,
+            backgroundColor: t.chart3,
+            pointBackgroundColor: t.chart3,
+            pointBorderColor: t.chart2,
+            pointBorderWidth: 1.5,
             borderWidth: 2,
             borderDash: [6, 4],
             pointStyle: "rectRot",
@@ -305,8 +302,8 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "bar",
             label: "Arrivals",
             data: hourly.map((h) => h.arrivals),
-            backgroundColor: t.blue,
-            borderColor: t.ink,
+            backgroundColor: t.chart1,
+            borderColor: t.chart2,
             borderWidth: 1.5,
             borderRadius: 4,
             yAxisID: "yCount",
@@ -316,8 +313,11 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "line",
             label: "Avg Occupancy %",
             data: hourly.map((h) => h.avg_occupancy_pct),
-            borderColor: t.mid,
-            backgroundColor: t.mid,
+            borderColor: t.chart2,
+            backgroundColor: t.chart3,
+            pointBackgroundColor: t.chart3,
+            pointBorderColor: t.chart2,
+            pointBorderWidth: 1.5,
             borderWidth: 2.5,
             borderDash: [5, 3],
             pointStyle: "triangle",
@@ -368,8 +368,8 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "bar",
             label: "Revenue (Rs)",
             data: weekday.map((w) => w.revenue_rs),
-            backgroundColor: t.blue,
-            borderColor: t.ink,
+            backgroundColor: t.chart1,
+            borderColor: t.chart2,
             borderWidth: 1.5,
             borderRadius: 4,
             yAxisID: "yRev",
@@ -379,8 +379,11 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             type: "line",
             label: "Bookings",
             data: weekday.map((w) => w.bookings),
-            borderColor: t.mid,
-            backgroundColor: t.mid,
+            borderColor: t.chart6,
+            backgroundColor: t.chart5,
+            pointBackgroundColor: t.chart5,
+            pointBorderColor: t.chart2,
+            pointBorderWidth: 1.5,
             borderWidth: 2,
             borderDash: [8, 3],
             pointStyle: "circle",
@@ -395,10 +398,11 @@ export function renderAllAdminCharts(analytics, canvasMap) {
     });
   }
 
-  // 4. Vehicle mix (doughnut): CAR = chart-2 (black), BIKE = chart-1 (brand green)
+  // 4. Vehicle mix (doughnut): CAR = chart-2 (solid dark slate), BIKE = chart-1 (emerald green diagonal hatch)
   const vmix = Array.isArray(analytics.vehicle_mix) ? analytics.vehicle_mix : [];
   if (canvasMap.vehicle) {
-    const colorForType = (vt) => (String(vt).toUpperCase() === "CAR" ? t.chart2 : t.chart1);
+    const bikeHatch = createDiagonalHatchPattern(t.chart1, t.chart5, canvasMap.vehicle);
+    const colorForType = (vt) => (String(vt).toUpperCase() === "CAR" ? t.chart2 : bikeHatch);
     createOrReplaceChart("vehicle", canvasMap.vehicle, {
       type: "doughnut",
       data: {
@@ -498,7 +502,7 @@ export function renderAllAdminCharts(analytics, canvasMap) {
           {
             label: "Bookings",
             data: zones.map((z) => z.bookings),
-            backgroundColor: t.chart4,
+            backgroundColor: createDiagonalHatchPattern(t.chart3, t.chart1, canvasMap.zone),
             borderColor: t.chart2,
             borderWidth: 1.5,
             borderRadius: 4,
@@ -546,6 +550,9 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             data: occ.map((p) => p.occupancy_pct),
             borderColor: t.chart1,
             backgroundColor: t.areaFill,
+            pointBackgroundColor: t.chart3,
+            pointBorderColor: t.chart2,
+            pointBorderWidth: 1.5,
             borderWidth: 2.5,
             pointStyle: "circle",
             pointRadius: occ.length > 40 ? 1.5 : 3,
@@ -595,8 +602,8 @@ export function renderHostEarningsChart(last30Days, canvasEl) {
         {
           label: "Daily Net Earnings (Rs)",
           data: rows.map((p) => Number(p.net || 0)),
-          backgroundColor: t.areaFill,
-          borderColor: t.chart1,
+          backgroundColor: t.chart1,
+          borderColor: t.chart2,
           borderWidth: 1.5,
           borderRadius: 4,
         },

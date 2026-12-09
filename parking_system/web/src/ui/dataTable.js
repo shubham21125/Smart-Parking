@@ -31,7 +31,7 @@ export function renderDataTable({
   const sizeChoices = Array.from(new Set([...pageSizeOptions, pg.pageSize])).sort((a, b) => a - b);
 
   return html`<div data-table-id="${id}">
-    <div class="sp-table-wrap">
+    <div class="sp-table-wrap" tabindex="0" role="region" aria-label="${id} records table">
       <table class="sp-table">
         <thead>
           <tr>

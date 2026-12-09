@@ -12,6 +12,7 @@ import { renderSlotCard, updateSlotCardInPlace } from "../ui/slotCard.js";
 import { renderStatusChip } from "../ui/statusChip.js";
 import { renderButton } from "../ui/button.js";
 import { renderAlertHead } from "../ui/alert.js";
+import { iconSvg } from "../ui/icons.js";
 import {
   animateGridFlip,
   animateSlotStatusChange,
@@ -93,7 +94,7 @@ export function mount(container, ctx) {
         subtitle: "Annotated OpenCV camera feed and real-time slot occupancy synced every 2 s.",
         icon: "camera",
         actions: html`<span class="sp-live-badge" id="live-badge">
-            <span class="sp-live-badge__dot" data-live-dot aria-hidden="true"></span>
+            <span class="sp-live-badge__icon" id="live-badge-icon" aria-hidden="true">${iconSvg("clock", { size: 16 })}</span>
             <span id="live-badge-text">CONNECTING</span>
           </span>
           <span class="sp-live-meta" id="live-last-updated">Last updated: —</span>`,
@@ -134,7 +135,7 @@ export function mount(container, ctx) {
           label: "Camera Feed",
           value: html`<span id="live-val-cam">Starting...</span>`,
           delta: "synthetic",
-          tone: "info",
+          tone: "online",
         })}
       </section>
 
@@ -196,7 +197,9 @@ export function mount(container, ctx) {
   );
 
   const badgeEl = container.querySelector("#live-badge");
+  const badgeIconEl = container.querySelector("#live-badge-icon");
   const badgeTextEl = container.querySelector("#live-badge-text");
+  const camKpiEl = container.querySelector("#live-kpi-cam");
   const lastUpdatedEl = container.querySelector("#live-last-updated");
   const offlineBanner = container.querySelector("#live-offline-banner");
   const freeValEl = container.querySelector("#live-val-free");
@@ -392,11 +395,24 @@ export function mount(container, ctx) {
     }
   };
 
+  const setCamVisualState = (mode) => {
+    if (camKpiEl) {
+      camKpiEl.classList.toggle("sp-kpi--online", mode === "online");
+      camKpiEl.classList.toggle("sp-kpi--offline", mode === "offline");
+      camKpiEl.classList.toggle("sp-kpi--reserved", mode === "starting");
+    }
+    if (badgeIconEl) {
+      const iconName = mode === "online" ? "online" : mode === "offline" ? "offline" : "clock";
+      setSafeHtml(badgeIconEl, iconSvg(iconName, { size: 16 }));
+    }
+  };
+
   const setOfflineVisual = () => {
     if (!mounted) return;
     offlineBanner.hidden = false;
     badgeEl.classList.remove("sp-live-badge--online");
     badgeEl.classList.add("sp-live-badge--offline");
+    setCamVisualState("offline");
     badgeTextEl.textContent = "OFFLINE";
     camValEl.textContent = "Offline";
     if (camDeltaEl) camDeltaEl.textContent = "Backend unreachable";
@@ -447,6 +463,7 @@ export function mount(container, ctx) {
 
       badgeEl.classList.toggle("sp-live-badge--online", isOnline);
       badgeEl.classList.toggle("sp-live-badge--offline", !isOnline);
+      setCamVisualState(isOnline ? "online" : isCamOffline ? "offline" : "starting");
       badgeTextEl.textContent = isOnline ? "LIVE" : isCamOffline ? "CAM OFFLINE" : "STARTING";
 
       camValEl.textContent = isOnline ? "Online" : isCamOffline ? "Camera Offline" : "Starting";

@@ -11,7 +11,7 @@
   justify-content: space-between;
   gap: var(--sp-3);
   padding: 0 var(--sp-6);
-  background: var(--white);
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
 
   @include m.mobile {
@@ -40,6 +40,14 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
+
+    &:hover {
+      background: var(--surface-2);
+    }
+
+    &:focus-visible {
+      @include m.focus-ring;
+    }
 
     @include m.mobile {
       display: inline-flex;
@@ -83,7 +91,25 @@
     font-family: var(--font-mono);
     font-size: 0.75rem;
     font-weight: 600;
-    color: var(--text);
+    color: var(--muted-strong);
+
+    &--online {
+      background: var(--online-soft);
+      border-color: var(--online-border);
+      color: var(--online-text);
+    }
+
+    &--offline {
+      background: var(--offline-soft);
+      border-color: var(--offline-border);
+      color: var(--offline-text);
+    }
+
+    &--checking {
+      background: var(--reserved-soft);
+      border-color: var(--reserved-border);
+      color: var(--reserved-text);
+    }
 
     @include m.mobile {
       gap: 4px;
@@ -96,14 +122,14 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--mid);
+    background: var(--muted-strong);
 
     &--online {
-      background: var(--blue);
+      background: var(--online);
     }
 
     &--offline {
-      background: var(--ink);
+      background: var(--offline);
     }
   }
 

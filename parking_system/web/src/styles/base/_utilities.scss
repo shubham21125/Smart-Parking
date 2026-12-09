@@ -14,6 +14,36 @@
   color: var(--muted);
 }
 
+.u-muted-strong {
+  color: var(--muted-strong);
+}
+
+.sp-surface-2 .u-muted,
+.sp-spot-quote-box .u-muted,
+.sp-csv-panel .u-muted,
+.sp-pay-due-bar .u-muted,
+.sp-host-incoming__row .u-muted,
+.sp-summary-list .u-muted {
+  color: var(--muted-strong);
+}
+
+.u-muted-strong {
+  color: var(--muted-strong);
+}
+
+/* Keep secondary text at muted-strong inside grey surface-2 containers for >= 4.5:1 AA contrast */
+.sp-surface-2 .u-muted,
+.sp-csv-panel .u-muted,
+.sp-pay-due-bar .u-muted,
+.sp-spot-quote-box .u-muted,
+.sp-book-schedule-box .u-muted,
+.sp-find-card__metrics .u-muted,
+.sp-host-card__summary .u-muted,
+.sp-host-incoming__row .u-muted,
+.sp-summary-list .u-muted {
+  color: var(--muted-strong);
+}
+
 .u-stack {
   display: flex;
   flex-direction: column;

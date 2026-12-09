@@ -1,5 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none">
-  <rect x="2" y="2" width="36" height="36" rx="10" fill="#3D52A0" />
+  <defs>
+    <linearGradient id="sp-logo-grad" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#16A34A" />
+      <stop offset="100%" stop-color="#15803D" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="36" height="36" rx="10" fill="url(#sp-logo-grad)" />
   <path
     d="M15 29V11h7.2c3.9 0 6.8 2.4 6.8 6.1 0 3.7-2.9 6.1-6.8 6.1H19.4V29H15zm4.4-9.6h2.5c1.7 0 2.7-.9 2.7-2.3s-1-2.3-2.7-2.3h-2.5v4.6z"
     fill="#FFFFFF"

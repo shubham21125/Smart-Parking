@@ -47,8 +47,8 @@
     }
 
     &--active {
-      border-color: var(--brand);
-      background: var(--brand-soft);
+      border-color: var(--accent);
+      background: var(--vacant-soft);
       box-shadow: var(--shadow-lift);
     }
   }
@@ -58,7 +58,7 @@
     height: 28px;
     border-radius: 50%;
     background: var(--surface-2);
-    color: var(--muted);
+    color: var(--muted-strong);
     font-family: var(--font-mono);
     font-size: 0.8rem;
     font-weight: 700;

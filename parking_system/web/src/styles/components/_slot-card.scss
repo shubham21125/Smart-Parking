@@ -44,29 +44,29 @@
   }
 
   &--vacant {
-    border: 2px solid var(--blue);
-    background: var(--white);
-    box-shadow: 0 0 0 1px var(--accent-light), var(--shadow-sm);
+    border: 2px solid var(--vacant-border);
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
   }
 
   &--occupied {
-    border: 2px solid var(--blue);
-    background: var(--blue);
+    border: 2px solid var(--occupied-border);
+    background: var(--occupied-soft);
   }
 
   &--reserved {
-    border: 2px dashed var(--blue);
-    background: var(--soft);
+    border: 2px dashed var(--reserved-border);
+    background: var(--reserved-soft);
   }
 
   &--maintenance {
-    border: 2px solid var(--slate);
+    border: 2px solid var(--maintenance-border);
     background: repeating-linear-gradient(
       -45deg,
-      var(--mist) 0,
-      var(--mist) 10px,
-      var(--slate) 10px,
-      var(--slate) 14px
+      var(--maintenance-soft) 0,
+      var(--maintenance-soft) 10px,
+      var(--surface) 10px,
+      var(--surface) 14px
     );
   }
 
@@ -96,7 +96,7 @@
     position: absolute;
     inset: 3px;
     border-radius: inherit;
-    border: 2px solid var(--brand);
+    border: 2px solid var(--accent);
     opacity: 0;
     pointer-events: none;
 
@@ -116,19 +116,19 @@
   &__icon {
     display: inline-flex;
 
-    .sp-slot--vacant & { color: var(--blue); }
-    .sp-slot--occupied & { color: var(--white); }
-    .sp-slot--reserved & { color: var(--ink); }
-    .sp-slot--maintenance & { color: var(--ink); }
+    .sp-slot--vacant & { color: var(--vacant); }
+    .sp-slot--occupied & { color: var(--occupied-text); }
+    .sp-slot--reserved & { color: var(--reserved-text); }
+    .sp-slot--maintenance & { color: var(--maintenance-text); }
   }
 
   &__label {
     font-family: var(--font-mono);
     font-size: 1.05rem;
     font-weight: 700;
-    color: var(--ink);
+    color: var(--text);
 
-    .sp-slot--occupied & { color: var(--white); }
+    .sp-slot--occupied & { color: var(--occupied-text); }
   }
 
   &__status {
@@ -137,18 +137,19 @@
     font-weight: 700;
     letter-spacing: 0.04em;
 
-    .sp-slot--vacant & { color: var(--blue); }
-    .sp-slot--occupied & { color: var(--white); }
-    .sp-slot--reserved & { color: var(--ink); }
-    .sp-slot--maintenance & { color: var(--ink); }
+    .sp-slot--vacant & { color: var(--vacant-text); }
+    .sp-slot--occupied & { color: var(--occupied-text); }
+    .sp-slot--reserved & { color: var(--reserved-text); }
+    .sp-slot--maintenance & { color: var(--maintenance-text); }
   }
 
   &__sub {
     font-size: 0.7rem;
-    color: var(--ink);
+    color: var(--muted-strong);
     min-height: 15px;
 
-    .sp-slot--occupied & { color: var(--mist); }
-    .sp-slot--vacant & { color: var(--blue); }
+    .sp-slot--occupied & { color: var(--occupied-text); }
+    .sp-slot--vacant & { color: var(--vacant-text); }
+    .sp-slot--reserved & { color: var(--reserved-text); }
   }
 }

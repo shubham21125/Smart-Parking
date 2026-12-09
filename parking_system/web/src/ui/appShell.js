@@ -175,16 +175,14 @@ export function mountAppShell(root, { store, routes, router }) {
 
   const renderBackendStatus = (backend) => {
     const st = backend?.status || "checking";
-    const dotMod =
-      st === "online"
-        ? "sp-topbar__status-dot--online"
-        : st === "offline"
-          ? "sp-topbar__status-dot--offline"
-          : "";
+    backendStatusEl.classList.toggle("sp-topbar__status--online", st === "online");
+    backendStatusEl.classList.toggle("sp-topbar__status--offline", st === "offline");
+    backendStatusEl.classList.toggle("sp-topbar__status--checking", st !== "online" && st !== "offline");
+    const iconName = st === "online" ? "online" : st === "offline" ? "offline" : "clock";
     const text = st === "online" ? "API Online" : st === "offline" ? "API Offline" : "API Checking";
     setSafeHtml(
       backendStatusEl,
-      html`<span class="sp-topbar__status-dot ${dotMod}" aria-hidden="true"></span>
+      html`<span class="sp-topbar__status-icon" aria-hidden="true">${iconSvg(iconName, { size: 16 })}</span>
         <span>${text}</span>`
     );
   };

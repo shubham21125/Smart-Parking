@@ -512,7 +512,7 @@ export async function mount(container, ctx) {
         <div class="u-cluster" style="justify-content: space-between;">
           <div>
             <strong>Pin Spot Location</strong>
-            <p class="sp-field__hint">Click/tap on the map or drag the blue marker to place your entrance pin.</p>
+            <p class="sp-field__hint">Click/tap on the map or drag the emerald marker to place your entrance pin.</p>
           </div>
           <button type="button" class="sp-btn" id="host-use-geoloc-btn">
             ${iconSvg("compass", { size: 16 })}

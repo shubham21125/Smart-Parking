@@ -100,7 +100,7 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--muted);
+    color: var(--muted-strong);
   }
 
   &__value {
@@ -126,10 +126,10 @@
   gap: var(--sp-4);
   padding: var(--sp-4);
   border-radius: var(--radius-ctrl);
-  border: 1px solid var(--soft);
-  border-left: 6px solid var(--blue);
-  background: var(--white);
-  color: var(--ink);
+  border: 1px solid var(--border);
+  border-left: 6px solid var(--vacant);
+  background: var(--surface);
+  color: var(--text);
   margin-bottom: var(--sp-4);
 
   &__check {

@@ -14,75 +14,96 @@
   &__icon {
     display: inline-flex;
     align-items: center;
+    flex-shrink: 0;
   }
 
   &--vacant,
   &--completed,
   &--paid,
-  &--active,
-  &--approved {
-    color: var(--blue);
-    background: var(--white);
-    border: 1.5px solid var(--blue);
+  &--approved,
+  &--granted {
+    color: var(--vacant-text);
+    background: var(--vacant-soft);
+    border: 1.5px solid var(--vacant-border);
+
+    .sp-chip__icon {
+      color: var(--vacant-text);
+    }
   }
 
-  &--granted,
-  &--occupied {
-    color: var(--white);
-    background: var(--blue);
-    border: 1.5px solid var(--blue);
-  }
-
-  &--denied {
-    color: var(--ink);
-    background: var(--white);
-    border: 2px dashed var(--blue);
-    font-weight: 800;
-  }
-
+  &--occupied,
+  &--denied,
   &--rejected,
   &--failed {
-    color: var(--ink);
-    background: var(--white);
-    border: 2px dashed var(--ink);
+    color: var(--occupied-text);
+    background: var(--occupied-soft);
+    border: 1.5px solid var(--occupied-border);
+
+    .sp-chip__icon {
+      color: var(--occupied-text);
+    }
+  }
+
+  &--denied,
+  &--rejected,
+  &--failed {
+    border: 2px dashed var(--occupied-border);
     font-weight: 800;
   }
 
   &--reserved,
   &--pending {
-    color: var(--ink);
-    background: var(--soft);
-    border: 1.5px dashed var(--blue);
+    color: var(--reserved-text);
+    background: var(--reserved-soft);
+    border: 1.5px dashed var(--reserved-border);
+
+    .sp-chip__icon {
+      color: var(--reserved-text);
+    }
   }
 
+  &--online,
+  &--active,
+  &--info,
+  &--both,
   &--negotiable {
-    color: var(--ink);
-    background: var(--mist);
-    border: 1.5px solid var(--blue);
+    color: var(--online-text);
+    background: var(--online-soft);
+    border: 1.5px solid var(--online-border);
+
+    .sp-chip__icon {
+      color: var(--online-text);
+    }
   }
 
-  &--maintenance,
+  &--offline,
   &--cancelled,
   &--expired,
   &--paused,
   &--unavailable {
-    color: var(--ink);
-    background: repeating-linear-gradient(
-      -45deg,
-      var(--mist) 0,
-      var(--mist) 6px,
-      var(--soft) 6px,
-      var(--soft) 10px
-    );
-    border: 1.5px solid var(--slate);
+    color: var(--offline-text);
+    background: var(--offline-soft);
+    border: 1.5px solid var(--offline-border);
+
+    .sp-chip__icon {
+      color: var(--offline-text);
+    }
   }
 
-  &--active,
-  &--info,
-  &--both {
-    color: var(--info);
-    background: var(--info-soft);
-    border-color: var(--info-border);
+  &--maintenance {
+    color: var(--maintenance-text);
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--maintenance-soft) 0,
+      var(--maintenance-soft) 6px,
+      var(--surface) 6px,
+      var(--surface) 10px
+    );
+    border: 1.5px solid var(--maintenance-border);
+
+    .sp-chip__icon {
+      color: var(--maintenance-text);
+    }
   }
 
   &--car {
@@ -92,8 +113,8 @@
   }
 
   &--bike {
-    color: var(--brand);
-    background: var(--brand-soft);
-    border-color: var(--brand-border);
+    color: var(--vacant-text);
+    background: var(--vacant-soft);
+    border-color: var(--vacant-border);
   }
 }

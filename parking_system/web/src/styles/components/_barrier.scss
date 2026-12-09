@@ -15,21 +15,20 @@
   }
 
   &--open {
-    border-color: var(--blue);
-    background: var(--white);
+    border: 2px solid var(--vacant);
+    background: var(--surface);
 
     .sp-barrier__title {
-      color: var(--blue);
+      color: var(--vacant-text);
     }
   }
 
   &--denied {
-    border-color: var(--ink);
-    border-style: dashed;
-    background: var(--mist);
+    border: 2px dashed var(--occupied);
+    background: var(--occupied-soft);
 
     .sp-barrier__title {
-      color: var(--ink);
+      color: var(--occupied-text);
     }
   }
 

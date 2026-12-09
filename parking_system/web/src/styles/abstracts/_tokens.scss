@@ -1,74 +1,67 @@
 // ============================================================================
-// Edition Blue Design Tokens — Single source of truth for colors & scales.
-// No color literals (#hex, rgb/rgba, hsl/hsla) may appear outside this file.
-// Allowed palette ONLY: mist, soft, slate, mid, blue, white, ink, transparent.
+// Emerald Slate Design Tokens — Single source of truth for colors & scales.
+// No color literals (#hex, rgb/rgba, hsl/hsla, color-mix) may appear outside
+// this file. Colors inside this file may be mixed only with transparent.
 // ============================================================================
 
-// Core Edition Blue Palette
-$mist: #EDE8F5;
-$soft: #ADBBDA;
-$slate: #8697C4;
-$mid: #7091E6;
-$blue: #3D52A0;
-$white: #FFFFFF;
-$ink: #212D58;
+// Surfaces & Light Text
+$page: #F8FAFC;
+$card: #FFFFFF;
+$border-color: #E2E8F0;
+$subtle: #F1F5F9;
 
-// Light canvas & surfaces
-$bg-0: $mist;
-$surface: $white;
-$surface-2: $mist;
-$border: $soft;
-$text: $ink;
-$muted: $blue;
+$text-main: #0F172A;
+$secondary: #64748B;        // ONLY on $card (#FFFFFF) or $page (#F8FAFC)
+$secondary-strong: #475569; // Required on $subtle (#F1F5F9), $border-color (#E2E8F0), and chips
 
-// Dark ink surfaces (scanner viewport, radar stage, hover states, modals)
-$ink-text: $white;
-$ink-muted: $soft;
-$ink-border: $slate;
+// Dark Surfaces
+$sidebar-bg: #101A15;
+$sidebar-active: #153D29;
+$hero-bg: #080D0B;
+$on-dark-text: #FFFFFF;
+$on-dark-muted: #A7B8AE;
 
 // Brand
-$brand: $blue;
-$brand-hover: $ink;
-$brand-bright: $mid;
-$brand-soft: $soft;
-$accent-light: $mid;
-$brand-grad: linear-gradient(135deg, $blue, $mid);
-$text-on-brand: $white;
+$accent: #16A34A;       // Accent bars, icons, large text/graphics ONLY (never small text on white)
+$action: #15803D;       // Primary buttons & links on light surfaces (white text)
+$action-hover: #166534; // Hover state for primary actions
+$highlight: #22C55E;    // ONLY on dark surfaces (#080D0B, #101A15, #153D29) & bright outlined chart points
 
-// Semantic statuses (mapped strictly to Edition Blue + distinct patterns/borders)
-$vacant: $blue;
-$vacant-soft: $white;
-$vacant-text: $blue;
+// Status Triads (solid icon/border/bar | text-safe shade | soft fill)
+$avail-solid: #16A34A;
+$avail-text: #166534;
+$avail-soft: #DCFCE7;
 
-$occupied: $blue;
-$occupied-soft: $blue;
-$occupied-text: $white;
+$occ-solid: #DC2626;
+$occ-text: #B91C1C;
+$occ-soft: #FEE2E2;
 
-$reserved: $blue;
-$reserved-soft: $soft;
-$reserved-text: $ink;
+$res-solid: #D97706;
+$res-text: #92400E;
+$res-soft: #FEF3C7;
 
-$maintenance: $slate;
-$maintenance-soft: $mist;
-$maintenance-text: $ink;
+$online-solid: #0D9488;
+$online-text: #0F766E;
+$online-soft: #CCFBF1;
 
-$info: $ink;
-$info-soft: $mist;
+$offline-solid: #64748B;
+$offline-text: #475569;
+$offline-soft: #E2E8F0;
 
-// Chart colorway (blue, mid, slate, soft, ink)
-$chart-1: $blue;
-$chart-2: $mid;
-$chart-3: $slate;
-$chart-4: $soft;
-$chart-5: $ink;
-$chart-6: $mid;
+// Chart Colorway (CAR = $chart-2 solid, BIKE = $chart-1 hatched; red/amber never neutral)
+$chart-1: #15803D;
+$chart-2: #0F172A;
+$chart-3: #22C55E;
+$chart-4: #64748B;
+$chart-5: #86EFAC;
+$chart-6: #334155;
 
 // Typography
 $font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 $font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
 
-// Radii (Shopify Editions feel: 18 px rounded cards, 10 px controls, pill chips)
-$radius-card: 18px;
+// Radii (14 px cards, 10 px controls, 999 px chips)
+$radius-card: 14px;
 $radius-ctrl: 10px;
 $radius-chip: 999px;
 
@@ -103,99 +96,125 @@ $z-layers: (
 :root {
   color-scheme: light;
 
-  // Exposed Edition Blue base variables
-  --mist: #{$mist};
-  --soft: #{$soft};
-  --slate: #{$slate};
-  --mid: #{$mid};
-  --blue: #{$blue};
-  --white: #{$white};
-  --ink: #{$ink};
+  // Exposed Emerald Slate palette variables
+  --page: #{$page};
+  --card: #{$card};
+  --subtle: #{$subtle};
+  --white: #{$card};
+  --ink: #{$text-main};
+  --secondary: #{$secondary};
+  --secondary-strong: #{$secondary-strong};
 
   // Light surfaces & typography
-  --bg-0: #{$bg-0};
-  --surface: #{$surface};
-  --surface-2: #{$surface-2};
-  --border: #{$border};
-  --text: #{$text};
-  --muted: #{$muted};
+  --bg-0: #{$page};
+  --surface: #{$card};
+  --surface-2: #{$subtle};
+  --border: #{$border-color};
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --text: #{$text-main};
+  --muted: #{$secondary};
+  --muted-strong: #{$secondary-strong};
 
-  // Ink / deep-blue accents & overlays (strictly exact Edition Blue channels + alpha)
-  --ink-text: #{$ink-text};
-  --ink-muted: #{$ink-muted};
-  --ink-border: rgba(255, 255, 255, 0.22);
-  --ink-surface: rgba(255, 255, 255, 0.10);
-  --ink-hover: #{$ink};
-  --ink-active-bg: #{$white};
-  --ink-backdrop: rgba(33, 45, 88, 0.86);
-  --ink-skeleton-hi: rgba(173, 187, 218, 0.30);
+  // Dark surfaces & overlays (mixed strictly with transparent)
+  --dark-sidebar: #{$sidebar-bg};
+  --dark-sidebar-active: #{$sidebar-active};
+  --dark-hero: #{$hero-bg};
+  --on-dark-text: #{$on-dark-text};
+  --on-dark-muted: #{$on-dark-muted};
+  --on-dark-hairline: rgba(255, 255, 255, 0.08);
+  --on-dark-hover: rgba(255, 255, 255, 0.06);
+
+  // Dark viewport / scanner / radar semantic tokens
+  --ink-text: #{$on-dark-text};
+  --ink-muted: #{$on-dark-muted};
+  --ink-border: rgba(255, 255, 255, 0.08);
+  --ink-surface: rgba(255, 255, 255, 0.06);
+  --ink-hover: #{$sidebar-active};
+  --ink-active-bg: #{$sidebar-active};
+  --ink-backdrop: rgba(8, 13, 11, 0.88);
+  --ink-skeleton-hi: rgba(167, 184, 174, 0.22);
 
   // Brand
-  --brand: #{$brand};
-  --brand-hover: #{$brand-hover};
-  --brand-bright: #{$brand-bright};
-  --brand-soft: #{$brand-soft};
-  --accent-light: #{$accent-light};
-  --brand-grad: #{$brand-grad};
-  --brand-hero-grad: linear-gradient(135deg, #{$mist} 0%, #{$soft} 100%);
-  --brand-border: #{$blue};
-  --text-on-brand: #{$text-on-brand};
-  --disabled-fg: rgba(61, 82, 160, 0.62);
-  --focus-ring: rgba(61, 82, 160, 0.24);
-  --focus-ring-light: rgba(255, 255, 255, 0.34);
+  --accent: #{$accent};
+  --brand-accent: #{$accent};
+  --brand: #{$action};
+  --brand-hover: #{$action-hover};
+  --highlight: #{$highlight};
+  --brand-bright: #{$highlight};
+  --brand-soft: #{$avail-soft};
+  --accent-light: #{$accent};
+  --brand-grad: linear-gradient(135deg, #{$action}, #{$accent});
+  --brand-hero-grad:
+    radial-gradient(620px 420px at 88% 10%, rgba(34, 197, 94, 0.16), transparent 68%),
+    radial-gradient(460px 320px at 8% 92%, rgba(22, 163, 74, 0.10), transparent 65%),
+    #{$hero-bg};
+  --brand-border: #{$accent};
+  --text-on-brand: #{$on-dark-text};
+  --disabled-bg: #{$subtle};
+  --disabled-fg: #{$secondary-strong};
+  --focus-ring: rgba(22, 163, 74, 0.22);
+  --focus-ring-light: rgba(34, 197, 94, 0.28);
 
   // Statuses
-  --vacant: #{$vacant};
-  --vacant-soft: #{$vacant-soft};
-  --vacant-text: #{$vacant-text};
-  --vacant-border: #{$blue};
-  --vacant-ring-tint: rgba(112, 145, 230, 0.24);
+  --vacant: #{$avail-solid};
+  --vacant-soft: #{$avail-soft};
+  --vacant-text: #{$avail-text};
+  --vacant-border: #{$avail-solid};
+  --vacant-ring-tint: rgba(22, 163, 74, 0.18);
 
-  --occupied: #{$occupied};
-  --occupied-soft: #{$occupied-soft};
-  --occupied-text: #{$occupied-text};
-  --occupied-border: #{$blue};
+  --occupied: #{$occ-solid};
+  --occupied-soft: #{$occ-soft};
+  --occupied-text: #{$occ-text};
+  --occupied-border: #{$occ-solid};
 
-  --reserved: #{$reserved};
-  --reserved-soft: #{$reserved-soft};
-  --reserved-text: #{$reserved-text};
-  --reserved-border: #{$blue};
-  --reserved-ring-tint: rgba(112, 145, 230, 0.24);
+  --reserved: #{$res-solid};
+  --reserved-soft: #{$res-soft};
+  --reserved-text: #{$res-text};
+  --reserved-border: #{$res-solid};
+  --reserved-ring-tint: rgba(217, 119, 6, 0.20);
 
-  --maintenance: #{$maintenance};
-  --maintenance-soft: #{$maintenance-soft};
-  --maintenance-text: #{$maintenance-text};
-  --maintenance-border: #{$slate};
-  --maintenance-stripe: #{$slate};
+  --online: #{$online-solid};
+  --online-soft: #{$online-soft};
+  --online-text: #{$online-text};
+  --online-border: #{$online-solid};
 
-  --info: #{$info};
-  --info-soft: #{$info-soft};
-  --info-border: #{$soft};
+  --offline: #{$offline-solid};
+  --offline-soft: #{$offline-soft};
+  --offline-text: #{$offline-text};
+  --offline-border: #{$offline-solid};
 
-  // Alert / Toast 6px bar tokens
-  --alert-success-bar: #{$blue};
-  --alert-info-bar: #{$mid};
-  --alert-warning-bar: #{$slate};
-  --alert-error-bar: #{$ink};
+  --maintenance: #{$offline-solid};
+  --maintenance-soft: #{$offline-soft};
+  --maintenance-text: #{$offline-text};
+  --maintenance-border: #{$offline-solid};
+  --maintenance-stripe: #{$subtle};
+
+  --info: #{$online-text};
+  --info-soft: #{$online-soft};
+  --info-border: #{$online-solid};
+
+  // Alert / Toast status left bars (white card + solid status left bar)
+  --alert-success-bar: #{$avail-solid};
+  --alert-info-bar: #{$online-solid};
+  --alert-warning-bar: #{$res-solid};
+  --alert-error-bar: #{$occ-solid};
 
   // UI overlays & utility surface accents
-  --surface-glass: #{$white};
-  --border-subtle: rgba(173, 187, 218, 0.55);
-  --hover-tint: rgba(61, 82, 160, 0.06);
-  --backdrop-dim: rgba(33, 45, 88, 0.45);
-  --qr-paper: #{$white};
+  --surface-glass: #{$card};
+  --hover-tint: rgba(15, 23, 42, 0.04);
+  --backdrop-dim: rgba(15, 23, 42, 0.52);
+  --qr-paper: #{$card};
   --barrier-stripe-mask: rgba(255, 255, 255, 0.85);
   --scanline-grad: linear-gradient(
     180deg,
     transparent,
-    rgba(112, 145, 230, 0.16),
-    rgba(112, 145, 230, 0.45),
+    rgba(34, 197, 94, 0.16),
+    rgba(34, 197, 94, 0.45),
     transparent
   );
   --ambient-mesh:
-    radial-gradient(640px 420px at 14% 10%, rgba(112, 145, 230, 0.09), transparent 70%),
-    radial-gradient(680px 460px at 86% 18%, rgba(112, 145, 230, 0.07), transparent 72%),
-    radial-gradient(520px 380px at 52% 92%, rgba(112, 145, 230, 0.06), transparent 70%);
+    radial-gradient(640px 420px at 14% 10%, rgba(22, 163, 74, 0.05), transparent 70%),
+    radial-gradient(680px 460px at 86% 18%, rgba(13, 148, 136, 0.04), transparent 72%);
 
   // Chart colorway & vehicles
   --chart-1: #{$chart-1};
@@ -204,17 +223,17 @@ $z-layers: (
   --chart-4: #{$chart-4};
   --chart-5: #{$chart-5};
   --chart-6: #{$chart-6};
-  --chart-grid: rgba(61, 82, 160, 0.14);
-  --chart-area-fill: rgba(112, 145, 230, 0.22);
-  --vehicle-car: #{$chart-1};
-  --vehicle-bike: #{$chart-2};
+  --chart-grid: rgba(15, 23, 42, 0.08);
+  --chart-area-fill: rgba(21, 128, 61, 0.16);
+  --vehicle-car: #{$chart-2};
+  --vehicle-bike: #{$chart-1};
 
-  // Soft diffuse blue-tinted shadows (strictly rgba of blue at low alpha)
-  --shadow-card: 0 2px 6px rgba(61, 82, 160, 0.06), 0 10px 24px -8px rgba(61, 82, 160, 0.12);
-  --shadow-lift: 0 6px 14px -4px rgba(61, 82, 160, 0.10), 0 18px 36px -10px rgba(61, 82, 160, 0.18);
-  --shadow-btn-primary: 0 2px 4px rgba(61, 82, 160, 0.16), 0 8px 18px -6px rgba(61, 82, 160, 0.24);
-  --shadow-btn-primary-hover: 0 4px 10px rgba(33, 45, 88, 0.20), 0 10px 22px -6px rgba(33, 45, 88, 0.30);
-  --ink-hero-glow: 0 18px 40px -16px rgba(61, 82, 160, 0.24);
+  // Soft layered shadows using main text color (#0F172A) at 6-10% alpha
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 20px -6px rgba(15, 23, 42, 0.08);
+  --shadow-lift: 0 4px 10px -2px rgba(15, 23, 42, 0.08), 0 16px 32px -8px rgba(15, 23, 42, 0.10);
+  --shadow-btn-primary: 0 2px 4px rgba(15, 23, 42, 0.08), 0 8px 16px -6px rgba(15, 23, 42, 0.10);
+  --shadow-btn-primary-hover: 0 4px 8px rgba(15, 23, 42, 0.08), 0 12px 24px -6px rgba(15, 23, 42, 0.10);
+  --ink-hero-glow: 0 14px 34px -12px rgba(15, 23, 42, 0.10);
 
   // Fonts, radii, motion & spacing
   --font-sans: #{$font-sans};

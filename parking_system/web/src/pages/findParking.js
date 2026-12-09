@@ -497,7 +497,7 @@ export async function mount(container, ctx) {
       mapMountEl?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "center" });
       ctx.store.pushToast({
         title: "Adjust pin on map",
-        message: "Click or drag the blue pin to set an exact coordinate.",
+        message: "Click or drag the emerald pin to set an exact coordinate.",
         tone: "info",
       });
     });
