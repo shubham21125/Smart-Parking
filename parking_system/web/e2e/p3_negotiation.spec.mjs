@@ -264,13 +264,13 @@ test.describe("P3 Negotiation UI Proofs (12 scenarios, 2 contexts, temp DB)", ()
       await ownerPage.click(`[data-offer-card-id="${happyNegId}"]`);
       await expect(ownerPage).toHaveURL(new RegExp(`#\\/offers\\?id=${happyNegId}$`));
       await expect(ownerPage.locator("#offer-counter-price")).toBeVisible();
+      await driverPage.goto(`${server.baseUrl}/#/home`);
       await ownerPage.fill("#offer-counter-price", "65");
       await ownerPage.fill("#offer-counter-note", "Meet me at Rs 65/h for gated shade.");
       await ownerPage.click("#offer-counter-btn");
       await expect(ownerPage.locator("#offer-wait-banner")).toContainText("Waiting for Rohan V.");
 
       // Proof 7 part A: Driver polls summary & gets badge + toast + aria-live within 10s
-      await driverPage.goto(`${server.baseUrl}/#/home`);
       await expect(driverPage.locator("#sp-sidebar [data-offers-badge]")).toBeVisible({ timeout: 10_000 });
       await expect(driverPage.locator(".sp-toast").first()).toBeVisible({ timeout: 10_000 });
       await expect(driverPage.locator("#sp-offers-aria-live")).not.toBeEmpty({ timeout: 10_000 });

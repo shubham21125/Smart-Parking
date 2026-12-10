@@ -338,8 +338,20 @@ All `/admin/*` endpoints enforce `Depends(require_admin)` -> `401` if unauthenti
 
 ### `GET /admin/csv-export`
 - **Query:** `dataset` (`"bookings" | "payments" | "gate_logs" | "occupancy"`), `days=30`, plus `status?`, `zone?`, `vehicle_type?`, `search?` (applied when `dataset=bookings`)
+- **Security:** String data cells starting with spreadsheet formula characters (`=`, `+`, `-`, `@`) are prefixed with a leading single quote (`'`) to prevent CSV formula injection; numeric fields and CSV header rows remain unmodified.
 - **Response `200`:** `text/csv; charset=utf-8` attachment (`{dataset}_{days}d.csv`) formatted in `DISPLAY_TZ`.
 - **Errors:** `400` `"Unsupported CSV dataset: ..."`, `401`, `403`.
+
+### `GET /admin/marketplace-summary`
+- **Query:** `days: int = 30` (`1..365`)
+- **Response `200` (`AdminMarketplaceSummaryOut`):**
+  - Read-only aggregation reconciling directly with `payments` (`COMPLETED` within trailing `days`), `listings` (`PRIVATE`), `bookings`, and `negotiations`:
+  - `days`, `display_tz`, `gross_rs` (sum of completed `PRIVATE` payments), `platform_fee_rs` (sum of `Payment.platform_fee`), `owner_net_rs` (sum of `Payment.owner_earning` for `PRIVATE` listings; `gross_rs == platform_fee_rs + owner_net_rs`), `completed_bookings` (completed `PRIVATE` bookings in window), `active_listings` (approved `PRIVATE`), `pending_listings` (pending `PRIVATE`).
+  - `bookings_by_listing_type`: `[{ listing_type ("MANAGED_LOT"|"PRIVATE"), count, revenue_rs }]`
+  - `top_5_localities`: `[{ locality, city, completed_bookings, gross_rs }]` (top 5 private marketplace neighborhoods ordered by completed bookings desc)
+  - `negotiations`: `{ opened, accepted, rejected, expired, withdrawn, unavailable, acceptance_rate_pct }` (`acceptance_rate_pct = round(accepted / opened * 100, 1)`)
+  - `commission_by_day`: `[{ date, gross_rs, platform_fee_rs, owner_net_rs, completed_bookings }]` (full daily sequence in `DISPLAY_TZ`)
+- **Errors:** `401`, `403`.
 
 ### `GET /admin/listings`
 - **Query:** `status?` (`PENDING | APPROVED | REJECTED | PAUSED`)

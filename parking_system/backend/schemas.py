@@ -1008,5 +1008,52 @@ class NegotiationSeenOut(BaseModel):
     unseen_events: int
 
 
+class MarketplaceBookingTypePoint(BaseModel):
+    listing_type: str
+    count: int
+    revenue_rs: int
+
+
+class MarketplaceLocalityPoint(BaseModel):
+    locality: str
+    city: str
+    completed_bookings: int
+    gross_rs: int
+
+
+class MarketplaceCommissionDayPoint(BaseModel):
+    date: str
+    gross_rs: int
+    platform_fee_rs: int
+    owner_net_rs: int
+    completed_bookings: int
+
+
+class MarketplaceNegotiationStatsOut(BaseModel):
+    opened: int
+    accepted: int
+    rejected: int
+    expired: int
+    withdrawn: int = 0
+    unavailable: int = 0
+    acceptance_rate_pct: float
+
+
+class AdminMarketplaceSummaryOut(BaseModel):
+    days: int
+    display_tz: str
+    gross_rs: int
+    platform_fee_rs: int
+    owner_net_rs: int
+    completed_bookings: int
+    active_listings: int
+    pending_listings: int
+    bookings_by_listing_type: list[MarketplaceBookingTypePoint]
+    top_5_localities: list[MarketplaceLocalityPoint]
+    negotiations: MarketplaceNegotiationStatsOut
+    commission_by_day: list[MarketplaceCommissionDayPoint]
+
+
+
 
 

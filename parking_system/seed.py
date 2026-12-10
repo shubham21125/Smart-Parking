@@ -66,7 +66,12 @@ from backend.models import (
 from backend.services.analytics import ensure_slots_seeded
 from backend.services.availability import availability_intervals
 from backend.services.booking import list_free_slots_for_listing, natural_slot_key, scaled_daily_cap_for_booking
-from backend.services.fee_engine import calculate_fee, effective_listing_hourly_rate
+from backend.services.fee_engine import (
+    calculate_booking_fee,
+    calculate_fee,
+    compute_commission,
+    effective_listing_hourly_rate,
+)
 
 _DEMO_CUSTOMERS = [
     ("Aarav Mehta", "aarav.demo@parking.local"),
@@ -408,10 +413,13 @@ def _seed_marketplace_listings(
     customers: list[User],
     ref: datetime,
     tz: ZoneInfo,
+    *,
+    days: int = 30,
+    seed_val: int = 42,
 ) -> dict[str, int]:
-    """Seed 14 deterministic PRIVATE listings + schedules + partial reservations."""
+    """Seed 14 deterministic PRIVATE listings + schedules + reservations + completed history."""
     if db.query(Listing).filter(Listing.type == ListingType.PRIVATE).count() > 0:
-        return {"listings": 0, "reserved_bookings": 0}
+        return {"listings": 0, "reserved_bookings": 0, "completed_bookings": 0, "completed_payments": 0}
 
     city = settings.demo_city or "Bengaluru"
     base_from = ref.replace(second=0, microsecond=0) - timedelta(days=1)
@@ -594,7 +602,177 @@ def _seed_marketplace_listings(
     demo_neg_bookings = _seed_demo_negotiations(db, created_listings, customers, ref)
     reserved_count += demo_neg_bookings
 
-    return {"listings": len(created_listings), "reserved_bookings": reserved_count}
+    completed_stats = _seed_completed_marketplace_bookings(
+        db, created_listings, customers, ref, tz, days=days, seed_val=seed_val
+    )
+
+    return {
+        "listings": len(created_listings),
+        "reserved_bookings": reserved_count,
+        "completed_bookings": completed_stats["bookings"],
+        "completed_payments": completed_stats["payments"],
+    }
+
+
+def _seed_completed_marketplace_bookings(
+    db: Session,
+    created_listings: list[Listing],
+    customers: list[User],
+    ref: datetime,
+    tz: ZoneInfo,
+    *,
+    days: int = 30,
+    seed_val: int = 42,
+) -> dict[str, int]:
+    """
+    Seed 25 deterministic COMPLETED marketplace bookings across approved PRIVATE listings
+    so owner earnings, platform commission, and admin marketplace analytics are rich out of the box.
+    Computed through calculate_booking_fee() + compute_commission() with matching GateLogs.
+    """
+    approved_private = [
+        db.query(Listing).filter(Listing.id == lst.id).first()
+        for lst in created_listings
+        if lst.status == ListingStatus.APPROVED and lst.type == ListingType.PRIVATE
+    ]
+    approved_private = [lst for lst in approved_private if lst is not None and lst.slots]
+    if not approved_private or not customers:
+        return {"bookings": 0, "payments": 0}
+
+    rng = random.Random(int(seed_val) + 909)
+    max_lookback = max(2, days - 1)
+    ref_local = ref.astimezone(tz)
+    weekday_offsets: list[int] = []
+    weekend_offsets: list[int] = []
+    for d_off in range(1, max_lookback + 1):
+        wd = (ref_local - timedelta(days=d_off)).weekday()
+        if wd < 5:
+            weekday_offsets.append(d_off)
+        else:
+            weekend_offsets.append(d_off)
+    if not weekday_offsets:
+        weekday_offsets = list(range(1, max_lookback + 1))
+    if not weekend_offsets:
+        weekend_offsets = weekday_offsets
+
+    # Spread 25 completed bookings across distinct listings/slots with ~80% weekday weighting
+    target_total = 25
+    slot_day_seq: dict[tuple[int, int], int] = {}
+    bookings_batch: list[Booking] = []
+    durations_pool = [60, 90, 120, 180, 240]
+
+    for i in range(target_total):
+        lst = approved_private[i % len(approved_private)]
+        slots_here = sorted(lst.slots, key=natural_slot_key)
+        chosen_slot = slots_here[i % len(slots_here)]
+
+        if i % 5 == 0 and weekend_offsets:
+            d_off = weekend_offsets[(i // 5) % len(weekend_offsets)]
+        else:
+            d_off = weekday_offsets[i % len(weekday_offsets)]
+
+        seq = slot_day_seq.get((chosen_slot.id, d_off), 0)
+        slot_day_seq[(chosen_slot.id, d_off)] = seq + 1
+
+        local_day = (ref_local - timedelta(days=d_off)).date()
+        start_hour = 9 + (seq * 3) % 10
+        start_local = datetime(local_day.year, local_day.month, local_day.day, start_hour, 0, tzinfo=tz)
+        start_utc = start_local.astimezone(timezone.utc)
+        dur_mins = durations_pool[i % len(durations_pool)]
+        end_utc = start_utc + timedelta(minutes=dur_mins)
+
+        # Clamp strictly into the completed past (never overlapping future demo bookings)
+        latest_exit = ref - timedelta(hours=3)
+        if end_utc >= latest_exit:
+            start_utc = latest_exit - timedelta(minutes=dur_mins + 45)
+            end_utc = start_utc + timedelta(minutes=dur_mins)
+
+        entry_utc = start_utc + timedelta(minutes=rng.randint(0, 6))
+        overstay = 25 if (i % 6 == 0) else 0
+        exit_utc = end_utc + timedelta(minutes=overstay)
+        if exit_utc >= ref - timedelta(minutes=10):
+            exit_utc = ref - timedelta(minutes=10)
+            if exit_utc <= entry_utc + timedelta(minutes=30):
+                start_utc = exit_utc - timedelta(minutes=dur_mins)
+                end_utc = exit_utc
+                entry_utc = start_utc + timedelta(minutes=2)
+
+        if lst.vehicle_types == VehicleTypesAllowed.BIKE:
+            vtype = VehicleType.BIKE
+        elif lst.vehicle_types == VehicleTypesAllowed.CAR:
+            vtype = VehicleType.CAR
+        else:
+            vtype = VehicleType.BIKE if (i % 4 == 3) else VehicleType.CAR
+
+        eff_rate = effective_listing_hourly_rate(
+            vehicle_type=vtype,
+            price_per_hour=lst.price_per_hour,
+            bike_price_per_hour=lst.bike_price_per_hour,
+        )
+        cap_snap = scaled_daily_cap_for_booking(lst, effective_rate=eff_rate)
+        renter = customers[i % len(customers)]
+
+        bk = Booking(
+            user_id=renter.id,
+            slot_id=chosen_slot.id,
+            listing_id=lst.id,
+            vehicle_number=f"KA01MK{200 + i}",
+            vehicle_type=vtype,
+            start_time=start_utc,
+            end_time=end_utc,
+            status=BookingStatus.COMPLETED,
+            entry_time=entry_utc,
+            exit_time=exit_utc,
+            rate_snapshot=eff_rate,
+            daily_cap_snapshot=cap_snap,
+            commission_pct_snapshot=int(settings.commission_pct),
+            created_at=start_utc - timedelta(hours=4),
+        )
+        db.add(bk)
+        bookings_batch.append(bk)
+
+    db.flush()
+
+    payments_added = 0
+    for idx, bk in enumerate(bookings_batch):
+        bd = calculate_booking_fee(bk, entry=bk.entry_time, exit_dt=bk.exit_time)
+        pf, oe = compute_commission(bd.total, int(bk.commission_pct_snapshot))
+        db.add(
+            GateLog(
+                timestamp=bk.entry_time,
+                direction=GateDirection.ENTRY,
+                booking_id=bk.id,
+                result=GateResult.GRANTED,
+                reason=f"Seeded marketplace entry for {bk.vehicle_number}.",
+            )
+        )
+        db.add(
+            GateLog(
+                timestamp=bk.exit_time,
+                direction=GateDirection.EXIT,
+                booking_id=bk.id,
+                result=GateResult.GRANTED,
+                reason=f"Seeded marketplace exit (Rs {bd.total}).",
+            )
+        )
+        if bd.total > 0:
+            method = PaymentMethod.MOCK_UPI if (idx % 3 != 0) else PaymentMethod.MOCK_CARD
+            db.add(
+                Payment(
+                    booking_id=bk.id,
+                    amount=Decimal(bd.total),
+                    base_fee=Decimal(bd.base_fee),
+                    overstay_fee=Decimal(bd.overstay_fee),
+                    platform_fee=pf,
+                    owner_earning=oe,
+                    method=method,
+                    status=PaymentStatus.COMPLETED,
+                    paid_at=bk.exit_time,
+                )
+            )
+            payments_added += 1
+
+    db.flush()
+    return {"bookings": len(bookings_batch), "payments": payments_added}
 
 
 def _find_free_demo_window(
@@ -1085,12 +1263,12 @@ def seed_database(
         session.add_all(payments_to_add)
         session.add_all(logs_to_add)
         session.add_all(occ_rows)
-        mkt = _seed_marketplace_listings(session, owners, users, ref, tz)
+        mkt = _seed_marketplace_listings(session, owners, users, ref, tz, days=days, seed_val=seed_val)
         session.commit()
 
         return {
-            "bookings": len(bookings_created) + mkt["reserved_bookings"],
-            "payments": len(payments_to_add),
+            "bookings": len(bookings_created) + mkt["reserved_bookings"] + mkt["completed_bookings"],
+            "payments": len(payments_to_add) + mkt["completed_payments"],
             "occupancy_history": len(occ_rows),
             "listings": session.query(Listing).count(),
         }

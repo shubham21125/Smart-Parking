@@ -610,7 +610,7 @@ test.describe("P1 Emerald Slate palette, Lucide icons, grayscale, layout, and ax
     expect(adminChecks.misalignedIcons).toEqual([]);
     expect(adminChecks.rowCount).toBeGreaterThan(0);
     expect(adminChecks.fadedRows).toBe(0);
-    expect(adminChecks.chartCount).toBe(6);
+    expect(adminChecks.chartCount).toBe(8);
 
     // Grayscale proof of Admin maintenance grid
     await page.locator("#admin-maint-body").scrollIntoViewIfNeeded();

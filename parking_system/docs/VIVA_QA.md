@@ -168,3 +168,137 @@ Previously, passing `--reload` to Uvicorn spawned an extra `WatchFiles` child wo
 2. **Computer Vision:** Replace `adaptiveThreshold` with a quantized local ONNX/YOLOv8 detector plus perspective-corrected slot polygons (`cv2.pointPolygonTest`) and RTSP multi-camera ingestion, plus optional ALPR (`Plate` OCR) at barriers.
 3. **Payment & Security:** Replace `MOCK_UPI`/`MOCK_CARD` with Razorpay/Stripe checkout + HMAC webhook signatures, store QR nonce/revocation state or single-use `jti`, rate-limit auth/gate endpoints, and enforce HTTPS reverse proxy (`Nginx`/`Caddy`) + non-default `env` secrets.
 4. **Gate Hardware:** Connect `process_gate_entry` / `process_exit_scan` approvals to an MQTT topic or Raspberry Pi GPIO relay driving physical boom barriers and LED slot indicators.
+
+---
+
+## ParkShare V3 & Production Engineering Questions (Questions 26–50)
+
+### 26. How does geolocation radius search work, and why use a SQL bounding box before computing Haversine distance?
+`POST /listings/search` (`backend/services/listings.py`) computes `bounding_box(lat, lng, radius_km)` using trigonometric latitude/longitude bounds (`delta_lat = radius_km / 111.32`, adjusted longitude `delta_lng = delta_lat / cos(lat)`), letting SQLite narrow rows using simple numeric comparisons before Python evaluates exact great-circle distance `haversine_distance_m` (`R = 6,371,000 m`) and walks sorted spots. Unit/integration checks in `tests/test_v3_search_and_geo.py` verify Haversine accuracy within `<1 m` tolerance on city pairs like Bengaluru–Mysuru (~128 km) and Mumbai–Pune (~120 km).
+
+---
+
+### 27. How does the frontend communicate geolocation precision and handle low GPS accuracy or denied permission?
+`web/src/utils/location.js` validates finite bounds (`[-90,90]` / `[-180,180]`) and classifies horizontal `accuracyM`: `Accuracy within X m` for good fixes and a clear warning banner when `accuracy > 250 m` with `"Improve accuracy"` / `"Adjust pin"` / locality preset fallbacks. Denying browser geolocation keeps the app fully functional via locality dropdown or manual pin placement without breaking search.
+
+---
+
+### 28. Why are the driver's `lat` and `lng` coordinates NEVER placed in URL query strings or stored in `parking.db`?
+Putting raw home/current GPS coordinates in URL hash query params (`#/find?lat=...&lng=...`) leaks precise physical location into browser history, server access logs, `Referer` headers, and shared screenshots. Keeping the user's coordinates strictly in ephemeral memory (`web/src/store.js` with tab-scoped fallback helpers) and transmitting them only in `POST /listings/search` JSON request bodies ensures user location stays private (`tests/test_v3_search_and_geo.py` verifies `lat`/`lng` are neither logged nor persisted).
+
+---
+
+### 29. How does the availability engine (`backend/services/availability.py`) evaluate weekly rules cleanly across DST transitions?
+Every listing stores its IANA timezone (`listing.tz`, e.g., `Asia/Kolkata` or `America/New_York`) and recurring weekly rules (`day_of_week`, `start_local_time`, `end_local_time`, supporting overnight midnight wraps like `20:00 -> 08:00` and `"24:00"`). `availability_intervals()` expands calendar dates strictly in `ZoneInfo(listing.tz)`, converts each boundary instant cleanly to UTC (`astimezone(timezone.utc)`), appends dated `AvailabilityWindow` intervals, and subtracts owner `AvailabilityBlock` intervals in UTC—preserving exact duration across 23-hour spring-forward and 25-hour fall-back days (`tests/test_v3_availability.py` & `vitest` `TZ=America/New_York`).
+
+---
+
+### 30. Walk through the negotiation state machine and turn rules in `backend/services/negotiation.py`.
+Every negotiation starts `OPEN` on an `APPROVED`, negotiable `PRIVATE` listing with `turn = OWNER` (`renter_offers_used = 1`). Participants invoke `POST /negotiations/{id}/action`:
+- While `OPEN`, `RENTER` may `WITHDRAW` at any time.
+- The active turn holder (`OWNER` or `RENTER`) may `ACCEPT`, `REJECT`, or `COUNTER` (subject to `NEGOTIATION_MAX_RENTER_OFFERS` / `NEGOTIATION_MAX_OWNER_COUNTERS`; `SIMPLE` sets `1` / `0` and rejects counters with `409`).
+- Terminal states (`ACCEPTED`, `REJECTED`, `WITHDRAWN`, `EXPIRED`, `UNAVAILABLE`) are permanent—stale `OPEN` threads past `expires_at` transition to `EXPIRED` with a `SYSTEM` event lazily on read or periodically in the FastAPI background loop.
+
+---
+
+### 31. What makes an offer "binding" in ParkShare, and what happens if the last bay disappears right when it is accepted?
+Because an accepted offer guarantees the spot immediately, clicking **Accept** does not open a second "confirm booking" step—inside the same `BEGIN IMMEDIATE` transaction (`_accept_in_current_tx`), it calls `book_in_current_tx(..., negotiated=True)` to lock a concrete slot (`RESERVED`) with `rate_snapshot = agreed_price`, `negotiation_id`, and scaled `daily_cap_snapshot`, then generates the signed QR PNG after commit. If another driver booked the last bay or the owner added a block right before `ACCEPT`, re-validation fails inside the transaction, persists `UNAVAILABLE` + a `SYSTEM` timeline event, returns `HTTP 409`, and surfaces `fallback_defaults` so the driver can book an affordable nearby alternative in two clicks.
+
+---
+
+### 32. How is the owner's `auto_accept_price_per_hour` threshold protected against leakage?
+1. Public schemas (`ListingPublicOut`, search results, quote responses, negotiation responses) omit the column completely.
+2. When auto-accept fires on an initial offer (`POST /negotiations`) or higher renter `COUNTER`, the system records an automatic `ACCEPT` with an opaque `"Auto-accepted by listing terms"` (`SYSTEM`) note and never puts the owner's secret figure in JSON fields, HTTP 4xx error messages, timeline events, or server logs—verified programmatically across every HTTP response and DOM node in both `tests/test_v3_negotiation.py` and Playwright Proof 5 (`e2e/p3_negotiation.spec.mjs`).
+
+---
+
+### 33. Why does SQLite need `BEGIN IMMEDIATE` here, and how did mutation testing prove the lock is real?
+Under Python `sqlite3`'s default `DEFERRED` transaction mode, two concurrent threads reading free slots first both see a slot free before either upgrades to a write lock—causing classic TOCTOU double-bookings, exceeding the 3-OPEN thread cap, or non-monotonic interleaved counters. `database_mod.begin_immediate(db)` forces SQLite's writer lock *before* reading state. Monkeypatching `begin_immediate` to a deferred lock in `tests/test_v3_negotiation.py::test_concurrency_and_mutation_checks` reliably triggers invariant violations (`CAUGHT FAILURE` across duplicate accepts, last-slot negotiation race, counter vs accept, expiry vs accept, and 6-thread offer spam), proving the locks actually enforce serialization.
+
+---
+
+### 34. How are duplicate exit payment requests made idempotent?
+`payments.booking_id` carries a SQLite `UNIQUE` constraint (enforced during migration in `migrate_v3.py`), and `process_mock_payment()` executes under `BEGIN IMMEDIATE`. If a client retries `POST /payments/pay` for an already `COMPLETED` booking due to a network timeout and attaches a valid matching `qr_token` (`bid` and `vehicle` match), the service returns `HTTP 200` with the existing settled `PaymentOut` without inserting duplicate rows or extra gate logs; retries without proof of ownership return `409` (`tests/test_v3_race_hardening.py`).
+
+---
+
+### 35. How is Insecure Direct Object Reference (IDOR) prevented across listings, bookings, and negotiations?
+- Private negotiation reads (`GET /negotiations/{id}`), seen markers (`POST /seen`), and actions (`POST /action`) check participant identity (`renter_id` / `owner_id`) and return **`HTTP 404`** (not `403`, preventing thread-ID enumeration!) to third parties, while granting `ADMIN` read-only `GET` access.
+- Participant names render strictly via `mask_display_name()` (`"First L."`) with zero email/phone PII exposed to counterparties, and `address_private` stays withheld until confirmation.
+- Host mutations (`PUT`/`PATCH`/`DELETE /listings/{id}`, blocks, quick-sell) verify `listing.owner_id == current_user.id` (`403` / `404`).
+
+---
+
+### 36. Explain the platform commission math (`compute_commission`) and daily cap scaling on negotiated bookings.
+Per SPEC V3 §2d, `PRIVATE` payments split total whole-rupee fare via `platform_fee = ceil(total_rs * commission_pct_snapshot / 100)` (`Decimal` + `ROUND_CEILING`) and `owner_earning = total_rs - platform_fee` (`MANAGED_LOT` keeps `0` fee). On negotiated bookings, `daily_cap_snapshot` scales proportionally as `ceil(list_daily_cap_snapshot * agreed_rate / list_effective_rate)` (verified in `tests/test_v3_negotiation.py::test_negotiation_money_end_to_end_with_scaled_daily_cap`).
+
+---
+
+### 37. How is a spot's effective hourly rate computed for Cars vs Bikes?
+`effective_listing_hourly_rate()` returns `price_per_hour` for `CAR`, `bike_price_per_hour` when explicitly set on the listing for `BIKE`, or `ceil(price_per_hour * bike_multiplier)` (`0.5`) when omitted. That single helper feeds `/listings/search`, `/listings/{id}/quote`, booking rate snapshots, and negotiation min/max bounds so quotes and charges never drift.
+
+---
+
+### 38. Compare serving the custom `web/` SPA from FastAPI vs the archived `legacy_streamlit/` frontend.
+The custom `web/` Vite SPA eliminates full-page Python script reruns, cuts static bundle delivery to cached assets (`~46 kB` entry JS + `~16 kB` CSS gzip with Latin-only fonts), enables interactive Leaflet pin placement, real-time camera `jsQR` scanning, GSAP feedback with `prefers-reduced-motion` support, accessible ARIA tabs/modals (`0` Axe serious issues), and dual-context workflows—while keeping `legacy_streamlit/` operational via `python run_all.py --legacy` against the exact same REST API.
+
+---
+
+### 39. Why store JWT tokens in `sessionStorage` instead of `HttpOnly` cookies, and what security assumption does that introduce?
+Storing tokens in `sessionStorage` isolates tabs so a single Chrome session can run a driver tab (`rohan`) and an owner tab (`owner1`) concurrently without cookie overwrite, and clears automatically when the tab closes. The trade-off is exposure to JavaScript if XSS were ever present (impossible under our strict `html` escaping pipeline, zero `innerHTML` on user text, and server-side note sanitization), documented openly in `docs/KNOWN_ISSUES.md`.
+
+---
+
+### 40. How is Cross-Site Scripting (XSS) prevented when rendering host spot titles, descriptions, and negotiation notes?
+1. On write, backend validators strip control characters and enforce plain text length bounds (`<= 200` chars for negotiation notes).
+2. On render in `web/`, every dynamic interpolation passes through the `html` tagged template (`web/src/utils/escape.js`) inside `setSafeHtml()` (`dom.js`), HTML-encoding `<`, `>`, `&`, `"`, `'`, and `/` into harmless text nodes—verified by Playwright Proofs 8 & P4 injecting `<script>` / `<img onerror=...>` payloads in both listing titles and negotiation notes.
+
+---
+
+### 41. How does `build_csv_export` stop CSV formula injection in Excel / Google Sheets?
+Spreadsheet software evaluates cells beginning with `=`, `+`, `-`, or `@` as executable formulas (`=CMD|...`). `backend/services/analytics.py::sanitize_csv_cell()` prefixes any **string** cell starting with `("=", "+", "-", "@")` with a leading single quote (`'`) across every row in `bookings`, `payments`, `gate_logs`, and `occupancy` CSV exports while keeping numeric columns (`booking_id`, `amount_rs`, `occupancy_pct`) and CSV header row names untouched (`tests/test_p4_admin_and_security.py`).
+
+---
+
+### 42. Why can browser webcam QR scanning fail over plain HTTP `--lan` IPs?
+Browsers restrict `navigator.mediaDevices.getUserMedia()` to **Secure Contexts** (`https://...` or `http://localhost` / `http://127.0.0.1`). Accessing `run_all.py --lan` over `http://192.168.x.x:8000` blocks live camera access unless served behind HTTPS/reverse proxy, so `web/src/ui/qrScanner.js` detects missing media permissions cleanly and guides operators to the **Upload QR Image** tab seamlessly.
+
+---
+
+### 43. Explain the difference between browser QR scanning (`BarcodeDetector` + `jsQR`) and server/legacy OpenCV scanning.
+On the web SPA (`web/src/ui/qrScanner.js`), `BarcodeDetector` (Chromium hardware-accelerated native API when supported) is tried first with automatic pure-JS fallback to bundled **`jsQR`** decoding RGBA frames from an HTML5 `<canvas>`—requiring zero backend image upload to read a ticket before sending `{ qr_token }` JSON to `/gate/entry`. In headless/legacy Python tests (`legacy_streamlit/qr_utils.py`), `cv2.QRCodeDetector` + `QRCodeDetectorAruco` performs native decoding directly in Python.
+
+---
+
+### 44. Why use visibility-aware HTTP polling (`2 s` / `8 s`) instead of WebSockets or Server-Sent Events?
+Polling (`web/src/utils/poller.js`) requires zero persistent socket state in FastAPI reloaders/SQLite WAL and cleanly handles proxy buffers. Checking `document.hidden` pauses all background `GET /negotiations/summary` (`8 s`), thread (`8 s`), and live-slot (`2 s`) timers immediately on tab switch, logout, or route leave (`window.__SP_POLL_METRICS__` confirms `routePollers === 0` after unmounting), keeping idle background cost zero at the trade-off of up to `2–8 s` update lag.
+
+---
+
+### 45. How does `VisionWorker` buffer annotated camera frames safely without file locking or corrupt JPEGs?
+`vision/worker.py` encodes each processed OpenCV frame to JPEG bytes in memory, then acquires a lightweight `threading.Lock` (`_lock`) strictly during the pointer swap into `_state["jpeg"]` (double-buffering pattern—neither detection CPU work nor FastAPI network streaming runs inside the lock), preventing torn images under concurrent `/vision/frame.jpg` polling.
+
+---
+
+### 46. How does the SPA handle GSAP animations cleanly without memory leaks or failing `prefers-reduced-motion`?
+All route tweens and `ScrollTrigger` instances are registered inside `gsap.context(...)` (`ctxRef`) in `web/src/router.js` and immediately reverted on route leave via `gsapCtx.revert()` + explicit `stopActivity()` / `unmount()` cleanup (verified across 5 repeated route cycles in Playwright Proof 11 with `scrollTriggers === 0`). All animation helpers consult `isReducedMotion()` (`window.matchMedia("(prefers-reduced-motion: reduce)")`) and Chart.js sets `animation: false` immediately when reduced motion is requested.
+
+---
+
+### 47. Why are parking fees and marketplace quotes NEVER computed authoritatively in the browser?
+Clocks differ across client machines, local tariffs (`config/fee_rules.json`), commission snapshots, daily cap rules, and `BIKE` ceiling arithmetic (`Decimal`) can be tampered with in browser DevTools. The SPA renders read-only backend responses from `POST /listings/{id}/quote`, `POST /gate/exit`, and `POST /payments/pay`; every monetary calculation and settlement happens exclusively on the Python server inside transactional boundaries.
+
+---
+
+### 48. How does Leaflet behave cleanly when external OpenStreetMap tile servers are blocked or offline?
+In `web/src/ui/mapView.js` and `p4_e2e_suite.spec.mjs` Journey (e), interactive spot markers (`DivIcon`), user accuracy circles, and dark radar fallback plots still render accurately using bundled vector DOM markers cleanly over the map container even if external HTTP calls (`tile.openstreetmap.org`) abort, producing zero unhandled exceptions or UI freezes.
+
+---
+
+### 49. Why does checkout use `MOCK_UPI` and `MOCK_CARD` instead of a live payment gateway?
+Integration with Razorpay/Stripe requires merchant KYC, public HTTPS webhook endpoints, secret API keys, and test card credentials—breaking the core single-machine offline zero-cloud constraint (`SPEC.md` §2). Structuring checkout around real transactional invariants (`Booking` lifecycle state guards, idempotent `Payment` unique key, commission splits, and itemized PDF receipts) allows swapping in a production gateway adapter cleanly inside `backend/services/payment.py`.
+
+---
+
+### 50. How does `GET /admin/marketplace-summary` reconcile with the `payments` table and separate Managed Lot metrics?
+`compute_admin_marketplace_summary()` keeps legacy `/admin/analytics` and Managed Lot zone breakdowns untouched while querying `COMPLETED` payments joined with `Booking -> Listing`: `PRIVATE` payments drive `gross_rs`, `platform_fee_rs`, `owner_net_rs` (matching `sum(p.platform_fee)` across the entire table and satisfying `gross_rs == platform_fee_rs + owner_net_rs`), `bookings_by_listing_type` splits both `MANAGED_LOT` and `PRIVATE` revenues cleanly, and `tests/test_p4_admin_and_security.py` reconciles every scalar and daily series bucket against raw SQL rows.

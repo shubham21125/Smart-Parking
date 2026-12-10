@@ -19,6 +19,7 @@ from backend.schemas import (
     AdminBookingRow,
     AdminListingModerationIn,
     AdminListingRow,
+    AdminMarketplaceSummaryOut,
     AdminPaymentRow,
     GateLogOut,
     SlotMaintenanceUpdate,
@@ -28,6 +29,7 @@ from backend.services.analytics import (
     build_csv_export,
     build_slot_out,
     compute_admin_analytics,
+    compute_admin_marketplace_summary,
     list_admin_bookings,
     list_admin_payments,
     list_slots_with_status,
@@ -52,6 +54,19 @@ def get_analytics(
 ) -> AdminAnalyticsOut:
     """Return KPIs and time-series / breakdown arrays for the Admin Dashboard."""
     return compute_admin_analytics(db, days=days)
+
+
+@router.get(
+    "/marketplace-summary",
+    response_model=AdminMarketplaceSummaryOut,
+    summary="Read-only marketplace revenue, commission, localities, and negotiation summary",
+)
+def get_marketplace_summary(
+    days: int = Query(30, ge=1, le=365),
+    db: Session = Depends(get_db),
+) -> AdminMarketplaceSummaryOut:
+    """Return read-only marketplace gross/fee/payout totals and negotiation outcomes (ADMIN only)."""
+    return compute_admin_marketplace_summary(db, days=days)
 
 
 @router.get(

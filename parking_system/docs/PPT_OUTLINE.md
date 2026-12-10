@@ -1,162 +1,102 @@
-# Presentation Outline: Real-Time Vehicle Parking Management System
+# Presentation Outline: ParkShare (SmartPark) V3
 
-**Target Length:** 14 Slides (~12–15 minutes presentation + live demo)
+**Target Length:** 15 Slides (~12–15 minutes presentation + ordered live demo)
 
 ---
 
 ## Slide 1: Title Slide
-- **Title:** Real-Time Vehicle Parking Management System Using Python and Computer Vision
-- **Subtitle:** Integrated 5-Layer Architecture — CV Slot Detection, Smart Booking, Signed QR Access, Automated Fee Engine & Admin Analytics
-- **Presenter Details:** Name(s), Roll Number(s), Guide, Department, Academic Year
+- **Title:** ParkShare (SmartPark) — Smart Parking & Peer-to-Peer Spot Marketplace
+- **Subtitle:** Integrated Managed-Lot Computer Vision + Signed QR Access + Geolocation Marketplace + Price Negotiation
 - **Talking Points:**
-  - Introduce the project motivation: urban parking congestion costs drivers time and fuel due to zero live bay visibility and manual barrier bottlenecks.
-  - Highlight the engineering goal: build a complete, offline-first, multi-layer parking system running locally with deterministic financial math and full test coverage.
+  - Unifies automated multi-bay parking lot management (`L1–L5`) with a peer-to-peer private driveway marketplace (`V3`) inside one local-first FastAPI + modern SPA stack.
 
 ---
 
-## Slide 2: Problem Statement & Objectives
-- **Visual:** Split comparison card — *Manual / Disconnected Parking* vs *Our Unified 5-Layer System*.
-- **Key Points:**
-  - Traditional gates have no visibility into individual bays, causing cruising delays and slot overbooking.
-  - Paper/manual fee ticketing causes arithmetic disputes, slow exits, and zero historical usage insights.
-- **Objectives:**
-  - Automate slot occupancy sensing via OpenCV background analysis.
-  - Prevent double-booking and stale holds via strict interval checks and grace-period expiry.
-  - Replace paper tickets with tamper-resistant JWT-signed QR codes and automated PDF receipts.
-  - Deliver an admin analytics suite powered by real computed transactions.
-- **Talking Points:**
-  - Emphasize that every design choice was governed by an engineering spec prioritizing accuracy (`Decimal`, UTC storage, single status precedence function).
+## Slide 2: Problem Statement & Dual Solution Model
+- **Managed Lot Pain Points:** Blind bay cruising, double bookings, spoofable paper tickets, imprecise fee math.
+- **Urban Curb/Driveway Gap:** Private driveways sit empty during office/evening hours with no safe discovery, scheduling, or rate negotiation channel.
+- **ParkShare Architecture Goal:** Shared core invariants (`UTCDateTime`, `Decimal` fees, signed QR entry/exit, SQLite `BEGIN IMMEDIATE`) serving both models cleanly.
 
 ---
 
-## Slide 3: System Architecture (Two-Process Design)
-- **Visual:** Mermaid Architecture Diagram (Process A: FastAPI + VisionWorker + SQLite WAL <-> HTTP <-> Process B: Streamlit Multipage UI).
-- **Key Points:**
-  - Strict decoupling: Streamlit frontend communicates strictly over REST HTTP (`requests.Session`), never importing SQLAlchemy models or opening `parking.db`.
-  - Background CV runs inside FastAPI's lifespan as a daemon thread (`VisionWorker`) sharing annotated JPEGs via a `threading.Lock`-guarded memory buffer.
-- **Talking Points:**
-  - Explain why running `VisionWorker` inside FastAPI instead of Celery/Redis eliminates external broker dependencies on Windows while keeping HTTP handlers non-blocking.
-  - Explain `st.fragment(run_every=2)` polling `GET /vision/frame.jpg` instead of brittle WebRTC peers.
+## Slide 3: System Architecture & Single-Origin Deployment
+- **Visual:** Architecture diagram showing `web/dist/` (custom Emerald Slate SPA with Vite, GSAP, Chart.js, Leaflet, Lucide, jsQR), `FastAPI` (`:8000`), daemon `VisionWorker` thread + JPEG lock, SQLite WAL (`parking.db`), and optional `legacy_streamlit/` fallback (`--legacy :8501`).
+- **Key Points:** Strict backend business ownership; client computes zero fees authoritatively; single command `python run_all.py` on `127.0.0.1:8000` with clean `Ctrl+C` Windows teardown.
 
 ---
 
-## Slide 4: Tech Stack & Project Constraints
-- **Visual:** Layered stack diagram (Presentation -> API/Auth -> Vision/QR -> Persistence -> Testing).
-- **Key Points:**
-  - **Backend:** Python 3.10+, FastAPI, Uvicorn, SQLAlchemy 2.0 (SQLite WAL), PyJWT, Pydantic v2, `hashlib.pbkdf2_hmac`.
-  - **Vision & QR:** OpenCV (`opencv-python`), NumPy, `qrcode[pil]`.
-  - **Frontend & Reporting:** Streamlit, Plotly, Pandas, FPDF2, Requests.
-  - **Verification:** Pytest + HTTPX (72 automated test cases).
-- **Talking Points:**
-  - Highlight zero external API keys, zero cloud billing, zero pretrained weight downloads, and zero heavyweight queue brokers.
+## Slide 4: Tech Stack & Design Constraints
+- **Backend:** Python 3.10+, FastAPI, SQLAlchemy 2.0, SQLite (`WAL` + `BEGIN IMMEDIATE`), PyJWT, `hashlib.pbkdf2_hmac`, FPDF2, OpenCV, `qrcode[pil]`.
+- **Frontend (`web/`):** Vanilla ES modules + Sass **Emerald Slate** design tokens (`0` literals outside `_tokens.scss`), self-hosted Latin-only `@fontsource/inter` & `@fontsource/jetbrains-mono`, Lucide SVG icons, GSAP 3 (`prefers-reduced-motion`), Chart.js 4, Leaflet, `jsQR`.
+- **Verification:** `162` pytest + `38` vitest + `7` Playwright E2E + `@axe-core/playwright` (`0` serious/critical).
 
 ---
 
-## Slide 5: Database Schema & UTC Discipline
-- **Visual:** Mermaid ER Diagram (`users`, `slots`, `bookings`, `payments`, `gate_logs`, `occupancy_history`).
-- **Key Points:**
-  - Six normalized relational tables with foreign keys enforced (`PRAGMA foreign_keys=ON`) and WAL journaling (`PRAGMA journal_mode=WAL`).
-  - Custom SQLAlchemy `UTCDateTime` `TypeDecorator` rejects naive datetimes on write and re-attaches `timezone.utc` on SQLite readback; conversion to `Asia/Kolkata` occurs strictly at presentation time.
-- **Talking Points:**
-  - Explain how naive-datetime bugs during DST or midnight transitions break fee durations and booking overlaps, and how `UTCDateTime` eliminates them globally.
+## Slide 5: V3 Database Schema & UTC / Concurrency Discipline
+- **Visual:** 12-table Mermaid ER Diagram (`users`, `listings`, `availability_rules`, `availability_windows`, `availability_blocks`, `slots`, `bookings`, `payments`, `gate_logs`, `occupancy_history`, `negotiations`, `negotiation_events`).
+- **Key Points:** Automatic idempotent startup migration (`migrate_v3.py`), `UTCDateTime` enforcement, `BEGIN IMMEDIATE` serialization, unique `Payment.booking_id` idempotency.
 
 ---
 
-## Slide 6: Layer 1 — Computer Vision Pipeline & Slot Status Fusion
-- **Visual:** `docs/screenshots/01_live_slots.png` alongside the 5-stage OpenCV pipeline (`Grayscale -> GaussianBlur -> AdaptiveThreshold -> MedianBlur -> Dilation -> CountNonZero`).
-- **Key Points:**
-  - `SyntheticLot` provides a reproducible 12-slot top-down lot (verified 100% accuracy across 1,200 frames) with pluggable support for `webcam` or `.mp4` files and `slot_mapper.py` ROI calibration.
-  - **Single Authoritative Precedence (`get_slot_status`):**
-    1. `MAINTENANCE` -> 2. `OCCUPIED` (CV or `ACTIVE` booking) -> 3. `RESERVED` (within `[start, start+15m)` or next 15 min) -> 4. `VACANT`.
-- **Talking Points:**
-  - Point out in the screenshot how the camera banner shows `Free 6 / Total 12` (pure CV) while the unified grid shows `5 / 12` because slot `A1` is `RESERVED` starting within 15 minutes — demonstrating real CV + reservation state fusion!
+## Slide 6: L1 Computer Vision Pipeline & Canonical Slot Precedence
+- **Visual:** Live Slots (`docs/screenshots/web/live_slots_1440.png`) + `Grayscale -> GaussianBlur -> AdaptiveThreshold -> MedianBlur -> Dilation -> CountNonZero`.
+- **Key Points:** **`100.0000%` (1,200 / 1,200 frames)** benchmark on `SyntheticLot`; 4-tier single source of truth (`MAINTENANCE > OCCUPIED > RESERVED > VACANT`) updated via Admin toggles in real time.
 
 ---
 
-## Slide 7: Layer 2 — Authentication & Smart Booking Rules
-- **Visual:** `docs/screenshots/02_book_slot_qr.png` + Reservation rule checklist.
-- **Key Points:**
-  - Password hashing with `hashlib.pbkdf2_hmac` (100k iterations, 16-byte random salt) + `JWT_SECRET` bearer authentication.
-  - Interval overlap rule: `existing.start < new_end and existing.end > new_start` rejects double-bookings with `HTTP 409` while permitting exact back-to-back handoffs.
-  - **15-Minute CV Rule:** Immediate bookings check live CV occupancy, whereas advance bookings (>15 min ahead) ignore current transient physical occupancy.
-  - Per-user cap of 3 `RESERVED` bookings + automatic no-show expiry (`start_time + 15 min`).
-- **Talking Points:**
-  - Mention showing upcoming booked windows directly in the Book Slot UI so users avoid blind 409 conflicts.
+## Slide 7: Geolocation Discovery, Privacy & DST-Safe Availability
+- **Visual:** Find Parking (`docs/screenshots/web/find_1440.png`) + Spot Detail (`docs/screenshots/web/spot_1440.png`).
+- **Key Points:** SQL bounding box + Haversine distance (`< 1 m` accuracy), ephemeral driver coordinates never placed in URLs, 3-decimal public spot rounding, `address_private` revealed only after confirmation, DST-aware `ZoneInfo` interval expansion verified in `TZ=America/New_York`.
 
 ---
 
-## Slide 8: Layer 3 — Signed QR Codes & Entry Gate Control
-- **Visual:** Side-by-side `docs/screenshots/03_gate_scanner_granted.png` and `docs/screenshots/04_gate_scanner_denied.png`.
-- **Key Points:**
-  - QR embeds an HS256 JWT signed with a **separate** `QR_SECRET` (`{bid, vehicle, iat, exp = end_time + 6h}`).
-  - Dual OpenCV decoding (`QRCodeDetector` + `QRCodeDetectorAruco` fallback) handles dense JWT QR payloads reliably from camera snapshots or uploads.
-  - Entry gate enforces signature, expiration, vehicle match, `RESERVED` status, and arrival window `[start - 10m, start + 15m]`.
-  - Every attempt (`GRANTED` or `DENIED` with specific reason) is permanently audited in `gate_logs`.
-- **Talking Points:**
-  - Explain why reusing a scanned `ACTIVE` QR is immediately denied with `ALREADY_ENTERED` (preventing passback/tailgating), and why login JWTs are rejected at the gate.
+## Slide 8: Price Negotiation State Machine (`FULL` vs `SIMPLE`)
+- **Visual:** Accepted Offer Thread (`docs/screenshots/web/offers_accepted_1440.png`) + State Flow (`OFFER -> COUNTER -> ACCEPT / REJECT / WITHDRAW / EXPIRE / UNAVAILABLE`).
+- **Key Points:** Configurable round limits (`3/3` or `1/0`), monotonic offers, zero-leak `auto_accept`, cooldown after rejection, atomic binding acceptance (`book_in_current_tx`), fallback search within budget on failed threads, `"First L."` privacy masking, `404` IDOR isolation.
 
 ---
 
-## Slide 9: Layer 4 — Fee Engine, Checkout & PDF Receipts
-- **Visual:** `docs/screenshots/05_exit_fee_payment.png` and `docs/screenshots/06_exit_receipt.png`.
-- **Key Points:**
-  - Rules externalized in `config/fee_rules.json` (`grace=15m`, `first_hr=Rs 20`, `addl_hr=Rs 15`, `daily_cap=Rs 200`, `overstay=Rs 10/hr`, `bike_multiplier=0.5`).
-  - Pure `Decimal` math with `ROUND_CEILING` eliminates floating-point rounding drift.
-  - Non-deductible grace rule (≤15 min free, >15 min bills full elapsed duration); overstay surcharge applies per started hour past `booked_end` without cap.
-  - Zero-fee exits skip payment and go straight to `COMPLETED` + downloadable `fpdf2` PDF receipt.
-- **Talking Points:**
-  - Walk quickly through a concrete calculation shown in the screenshot (159 min with 1h overstay -> Base Rs 50 + Overstay Rs 10 = Rs 60 via Mock UPI -> PDF Receipt).
+## Slide 9: Signed QR Gate Control, Fee Engine & Receipts
+- **Visual:** Gate Granted (`docs/screenshots/web/gate_granted_1440.png`), Denied (`docs/screenshots/web/gate_denied_1440.png`), Exit Paid (`docs/screenshots/web/exit_paid_1440.png`).
+- **Key Points:** Distinct `JWT_SECRET` vs `QR_SECRET`; browser `jsQR` / `BarcodeDetector` upload & webcam scanner; replay denial logging; whole-rupee `Decimal` tariff calculation + `15%` platform commission split + automated `fpdf2` receipt.
 
 ---
 
-## Slide 10: Layer 5 — 30-Day Seeder & Admin Analytics Dashboard
-- **Visual:** `docs/screenshots/07_admin_dashboard_kpis_charts.png` and `docs/screenshots/08_admin_maintenance_toggle.png`.
-- **Key Points:**
-  - Role-based access control (`ADMIN` seeded from `.env`, non-admins receive `HTTP 403`).
-  - `seed.py` builds 30 days of weekday/rush-hour synthetic bookings whose revenues pass through the **real** `calculate_fee()` engine.
-  - Interactive Plotly visualizations: KPI strip, Daily Revenue & Bookings, Hourly Arrival/Occupancy curves, Weekday demand, Vehicle mix, Zone revenue, Occupancy timeline.
-  - Live **Slot Maintenance Control** (`MAINTENANCE` overrides all CV/booking states cleanly) and filterable CSV exports.
-- **Talking Points:**
-  - Highlight how toggling `B6` into `MAINTENANCE` immediately propagates to `Live Slots` and blocks new bookings cleanly.
+## Slide 10: Host Console & Admin Marketplace Analytics
+- **Visual:** Host Dashboard (`docs/screenshots/web/host_1440.png`) & Admin Analytics (`docs/screenshots/web/admin_1440.png`).
+- **Key Points:** Host OPEN offer badges, listing wizard/availability editor, net payouts tracking; Admin 8-chart analytics suite (including **Commission by Day** & **Negotiations by Outcome** with accessible `"View data"` tables), Listing Approvals tab, formula-injection-safe CSV export.
 
 ---
 
-## Slide 11: Testing Strategy & Quantitative Verification
-- **Visual:** Test breakdown bar/table summarizing all **72 automated tests** across 8 files.
-- **Key Points:**
-  - **72/72 pytest cases passing** (`test_fee_engine` [16], `test_vision` [16], `test_booking` [10], `test_slot_status` [10], `test_admin` [10], `test_qr` [4], `test_exit_payment` [4], `test_api_flow` [2]).
-  - Computer Vision detector benchmark: **100.0000% accuracy (1,200 / 1,200 slot classifications)** over 100 synthetic frames.
-  - Windows fresh-clone + `Ctrl+C` tree shutdown verified with **zero orphaned child processes**.
-- **Talking Points:**
-  - Emphasize that every worked financial example in the spec is encoded verbatim as a parametrized `pytest` case so future config edits cannot silently regress math.
+## Slide 11: Concurrency & Without-Lock Mutation Evidence
+- **Visual:** 5-scenario without-lock mutation comparison table (`duplicate_accepts`, `two_negs_last_slot`, `counter_vs_accept`, `expiry_vs_accept`, `start_spam_beyond_3_open`).
+- **Key Points:** Demonstrates that removing `BEGIN IMMEDIATE` causes deterministic invariant failures caught by `check_invariants()`, while locking yields single-winner `200`/`409` serialization cleanly.
 
 ---
 
-## Slide 12: Live Demo Flow (or Backup Walkthrough)
-- **Visual:** Flowchart of the 2-minute live walkthrough (`Live Slots -> Register & Book -> Gate Scan GRANT -> Gate Re-scan DENY -> Exit Pay & PDF -> Admin Charts & Maintenance`).
-- **Talking Points:**
-  - Briefly narrate the exact steps being executed live on `http://localhost:8501` and `http://localhost:8000/docs`.
+## Slide 12: Accessibility, Responsive Design & Quality Metrics
+- **Visual:** Desktop `1440 px` & Mobile `390 px` screenshots (`home_1440`, `admin_390`).
+- **Highlights:** `38/38` WCAG AA contrast pairs, `0` color literals outside `_tokens.scss`, `44 px` interactive touch targets, keyboard-only traversal (`Esc` modals, focusable chart tables), `prefers-reduced-motion` GSAP/Chart.js support, Latin-only fonts (`45.96 kB` entry JS gzip, `0` CLS).
 
 ---
 
-## Slide 13: Known Limitations & Engineering Trade-offs
-- **Visual:** Structured 2×2 trade-off matrix.
-- **Key Points:**
-  - **Snapshot QR Scanning (`st.camera_input`):** Intentional constraint to avoid heavy WebRTC browser dependencies.
-  - **Classical Thresholding Detector:** Fast CPU-only detection without ML weights, sensitive to outdoor shadows or skewed cameras.
-  - **Single-Node SQLite:** Excellent zero-setup portability; lacks multi-writer row locks for distributed gates.
-  - **Mock Payment Flow:** Simulates UPI/Card validation cleanly without live banking SDK credentials.
-- **Talking Points:**
-  - Frame these transparently as deliberate scope boundaries with clear modular upgrade interfaces.
+## Slide 13: Verification Summary (Exact Measured Counts)
+- **Backend (`pytest`):** **162 / 162 passed** across `16` test modules.
+- **Frontend Unit (`vitest` `TZ=America/New_York`):** **38 / 38 passed** across `9` test files.
+- **End-to-End (`npm run e2e`):** **7 / 7 Playwright specs passed** across `3` consolidated suites (`p1_emerald_slate`, `p3_negotiation`, `p4_e2e_suite`) with **`0` Axe serious/critical violations**.
 
 ---
 
-## Slide 14: Future Scope & Conclusion
-- **Visual:** Roadmap diagram (`LPR -> YOLO/ONNX -> Payment Gateway -> IoT Barriers -> Mobile App`).
-- **Key Points:**
-  - **ALPR / OCR** for automatic plate matching at barriers.
-  - **YOLO / ONNX object detection** for weather-, shadow-, and angle-invariant bay sensing.
-  - **Razorpay / Stripe webhooks**, **PostgreSQL** row locking, **Raspberry Pi / MQTT boom barriers**, and a **mobile companion app**.
-  - **Conclusion:** Successfully built and verified a cohesive, maintainable, spec-compliant Smart Parking Management System ready for local demonstration and modular real-world extension.
-- **Talking Points:**
-  - Conclude cleanly and invite questions for the Viva / Q&A session.
+## Slide 14: Ordered Live Demo Walkthrough (~4 minutes)
+1. **`python run_all.py`** -> Open `http://localhost:8000` (show Home telemetry KPIs & Hero).
+2. **Geolocation Search (`#/find`)** -> Sign in as `rohan.demo@parking.local` (`DemoPass123`), click **Use my location**, open **Church St Shaded Porch** (`#/spot`).
+3. **Negotiate -> Accept (`#/offers`)** -> Submit `Rs 55/h` offer -> switch tab to `owner1.demo@parking.local` -> counter `Rs 62/h` -> switch back to driver -> Accept -> show revealed private courtyard address & QR pass.
+4. **QR Gate -> Exit Pay (`#/gate` -> `#/exit`)** -> Upload QR -> **GRANTED**, re-scan -> **DENIED**, settle at Exit -> verify live earnings increase on `owner1`'s `#/host` dashboard.
+5. **Fallback after Reject** -> Reject a sample offer -> trigger pre-filled nearby alternative within budget (`Within my budget`).
+6. **Admin (`admin` / `AdminPass123` on `#/admin`)** -> Inspect Marketplace KPIs, **Commission by Day** & **Negotiations by Outcome** (`"View data"`), approve pending listing, toggle maintenance -> live sync on `#/live`, download sanitized CSV.
+
+---
+
+## Slide 15: Limitations & Future Scope
+- **Known Trade-offs:** Single-process SQLite rate limits, `sessionStorage` JWTs, mock payments, OSM tile privacy, `3 s` CV polling lag (`docs/KNOWN_ISSUES.md`).
+- **Roadmap:** PostgreSQL exclusion constraints, ONNX/YOLO + ALPR, Razorpay/Stripe webhooks, MQTT/GPIO boom barriers, host photos & payouts.

@@ -222,7 +222,7 @@ export async function saveGrayscaleShotTo(dir, page, name) {
   });
 }
 
-export async function signInUi(page, baseUrl, email, password, landingSelector = "#host-listings-root, #offers-inbox-root, #find-parking-root, #main-content .sp-hero, #admin-analytics-root") {
+export async function signInUi(page, baseUrl, email, password, landingSelector = "#host-listings-root, #offers-inbox-root, #find-parking-root, #main-content .sp-hero, #admin-dashboard-root") {
   await page.goto(`${baseUrl}/#/login`);
   await expect(page.locator("#login-email")).toBeVisible();
   await page.fill("#login-email", email);

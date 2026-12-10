@@ -188,7 +188,7 @@ function createOrReplaceChart(id, canvasEl, config) {
   return instance;
 }
 
-export function renderAllAdminCharts(analytics, canvasMap) {
+export function renderAllAdminCharts(analytics, canvasMap, marketplace = null) {
   destroyAllAdminCharts();
   if (!analytics || !canvasMap) return;
 
@@ -559,6 +559,114 @@ export function renderAllAdminCharts(analytics, canvasMap) {
             pointHoverRadius: 5,
             fill: true,
             tension: 0.25,
+          },
+        ],
+      },
+      options: opts,
+    });
+  }
+
+  // 7. Marketplace Commission by Day (stacked Owner Net + Platform Fee bars)
+  const commDays = Array.isArray(marketplace?.commission_by_day) ? marketplace.commission_by_day : [];
+  if (canvasMap.commission) {
+    const opts = baseCartesianOptions(t, reduced);
+    opts.plugins.tooltip.callbacks = {
+      label: (ctx) => {
+        const pt = commDays[ctx.dataIndex];
+        if (!pt) return `${ctx.dataset.label}: ${formatRs(ctx.parsed.y)}`;
+        return `${ctx.dataset.label}: ${formatRs(ctx.parsed.y)} (Gross ${formatRs(pt.gross_rs)} · ${pt.completed_bookings} booking${pt.completed_bookings === 1 ? "" : "s"})`;
+      },
+    };
+    opts.scales.x.stacked = true;
+    opts.scales.y = {
+      type: "linear",
+      stacked: true,
+      beginAtZero: true,
+      title: { display: true, text: "Amount (Rs)", color: t.muted, font: { family: t.fontSans, size: 11 } },
+      ticks: { color: t.muted, callback: (v) => formatRs(v), font: { family: t.fontMono, size: 11 } },
+      grid: { color: t.grid },
+    };
+
+    const feeHatch = createDiagonalHatchPattern(t.chart1, t.chart5, canvasMap.commission);
+    createOrReplaceChart("commission", canvasMap.commission, {
+      type: "bar",
+      data: {
+        labels: commDays.map((d) => String(d.date || "").slice(5)),
+        datasets: [
+          {
+            label: "Owner Net (Rs)",
+            data: commDays.map((d) => d.owner_net_rs),
+            backgroundColor: t.chart2,
+            _spMetaColors: t.chart2,
+            borderColor: t.chart2,
+            borderWidth: 1.5,
+            borderRadius: 4,
+            stack: "mkt",
+          },
+          {
+            label: "Platform Fee (Rs)",
+            data: commDays.map((d) => d.platform_fee_rs),
+            backgroundColor: feeHatch,
+            _spMetaColors: t.chart1,
+            borderColor: t.chart2,
+            borderWidth: 1.5,
+            borderRadius: 4,
+            stack: "mkt",
+          },
+        ],
+      },
+      options: opts,
+    });
+  }
+
+  // 8. Negotiations by Outcome (bar chart across Emerald Slate colorway tokens)
+  const negStats = marketplace?.negotiations || {};
+  if (canvasMap.negotiations) {
+    const openedTotal = Number(negStats.opened || 0);
+    const accepted = Number(negStats.accepted || 0);
+    const rejected = Number(negStats.rejected || 0);
+    const expired = Number(negStats.expired || 0);
+    const withdrawn = Number(negStats.withdrawn || 0);
+    const unavailable = Number(negStats.unavailable || 0);
+    const stillOpen = Math.max(0, openedTotal - accepted - rejected - expired - withdrawn - unavailable);
+    const outcomeRows = [
+      { label: "Accepted", count: accepted, color: t.chart1 },
+      { label: "Rejected", count: rejected, color: t.chart4 },
+      { label: "Expired", count: expired, color: t.chart6 },
+      { label: "Open", count: stillOpen, color: t.chart3 },
+      { label: "Withdrawn", count: withdrawn, color: t.chart5 },
+      { label: "Unavailable", count: unavailable, color: t.chart2 },
+    ];
+    const opts = baseCartesianOptions(t, reduced);
+    opts.plugins.legend.display = false;
+    opts.plugins.tooltip.callbacks = {
+      label: (ctx) => {
+        const count = Number(ctx.parsed.y || 0);
+        const pct = openedTotal > 0 ? Math.round((count / openedTotal) * 1000) / 10 : 0;
+        return `${ctx.label}: ${count} (${pct}% of ${openedTotal})`;
+      },
+    };
+    opts.scales.y = {
+      type: "linear",
+      beginAtZero: true,
+      title: { display: true, text: "Negotiations", color: t.muted, font: { family: t.fontSans, size: 11 } },
+      ticks: { precision: 0, color: t.muted, font: { family: t.fontMono, size: 11 } },
+      grid: { color: t.grid },
+    };
+
+    createOrReplaceChart("negotiations", canvasMap.negotiations, {
+      type: "bar",
+      data: {
+        labels: outcomeRows.map((o) => o.label),
+        datasets: [
+          {
+            label: "Negotiation Outcomes",
+            data: outcomeRows.map((o) => o.count),
+            backgroundColor: outcomeRows.map((o) => o.color),
+            _spMetaColors: outcomeRows.map((o) => o.color),
+            borderColor: t.chart2,
+            borderWidth: 1.5,
+            borderRadius: 6,
           },
         ],
       },

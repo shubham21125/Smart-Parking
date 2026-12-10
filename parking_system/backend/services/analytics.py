@@ -25,6 +25,8 @@ from backend.models import (
     Listing,
     ListingStatus,
     ListingType,
+    Negotiation,
+    NegotiationStatus,
     OccupancyHistory,
     Payment,
     PaymentStatus,
@@ -34,9 +36,14 @@ from backend.models import (
 from backend.schemas import (
     AdminAnalyticsOut,
     AdminBookingRow,
+    AdminMarketplaceSummaryOut,
     AdminPaymentRow,
     DailyRevenuePoint,
     HourlyPeakPoint,
+    MarketplaceBookingTypePoint,
+    MarketplaceCommissionDayPoint,
+    MarketplaceLocalityPoint,
+    MarketplaceNegotiationStatsOut,
     OccupancyTrendPoint,
     SlotBookingWindow,
     SlotDisplayStatus,
@@ -524,6 +531,20 @@ def _fmt_csv_dt(dt: datetime | None) -> str:
     return dt.astimezone(_tz()).strftime("%Y-%m-%d %H:%M:%S %Z")
 
 
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
+
+
+def sanitize_csv_cell(value: object) -> object:
+    """Neutralize spreadsheet formula injection on string cells starting with =, +, -, or @."""
+    if isinstance(value, str) and value.startswith(_CSV_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
+
+
+def _sanitize_csv_row(row: list[object]) -> list[object]:
+    return [sanitize_csv_cell(col) for col in row]
+
+
 def build_csv_export(
     db: Session,
     dataset: str = "bookings",
@@ -553,12 +574,12 @@ def build_csv_export(
             "start_time", "end_time", "entry_time", "exit_time", "amount_rs",
         ])
         for r in rows:
-            writer.writerow([
+            writer.writerow(_sanitize_csv_row([
                 r.id, r.user_name, r.user_email, r.slot_label, r.zone,
                 r.vehicle_number, r.vehicle_type.value, r.status.value,
                 _fmt_csv_dt(r.start_time), _fmt_csv_dt(r.end_time),
                 _fmt_csv_dt(r.entry_time), _fmt_csv_dt(r.exit_time), r.amount_rs,
-            ])
+            ]))
         return f"bookings_{days}d.csv", buf.getvalue()
 
     if dataset == "payments":
@@ -568,11 +589,11 @@ def build_csv_export(
             "amount_rs", "base_fee_rs", "overstay_fee_rs", "method", "status", "paid_at",
         ])
         for r in rows:
-            writer.writerow([
+            writer.writerow(_sanitize_csv_row([
                 r.id, r.booking_id, r.slot_label, r.vehicle_number, r.vehicle_type.value,
                 r.amount_rs, r.base_fee_rs, r.overstay_fee_rs, r.method.value,
                 r.status.value, _fmt_csv_dt(r.paid_at),
-            ])
+            ]))
         return f"payments_{days}d.csv", buf.getvalue()
 
     if dataset == "gate_logs":
@@ -586,10 +607,10 @@ def build_csv_export(
         )
         writer.writerow(["log_id", "timestamp", "direction", "booking_id", "result", "reason"])
         for l in logs:
-            writer.writerow([
+            writer.writerow(_sanitize_csv_row([
                 l.id, _fmt_csv_dt(l.timestamp), l.direction.value,
                 l.booking_id or "", l.result.value, l.reason or "",
-            ])
+            ]))
         return f"gate_logs_{days}d.csv", buf.getvalue()
 
     if dataset == "occupancy":
@@ -604,7 +625,174 @@ def build_csv_export(
         writer.writerow(["id", "timestamp", "occupied_slots", "total_slots", "occupancy_pct"])
         for o in occ:
             pct = round((o.occupied_slots / o.total_slots * 100.0) if o.total_slots else 0.0, 1)
-            writer.writerow([o.id, _fmt_csv_dt(o.timestamp), o.occupied_slots, o.total_slots, pct])
+            writer.writerow(_sanitize_csv_row([o.id, _fmt_csv_dt(o.timestamp), o.occupied_slots, o.total_slots, pct]))
         return f"occupancy_{days}d.csv", buf.getvalue()
 
     raise ValueError(f"Unsupported CSV dataset: {dataset}")
+
+
+def compute_admin_marketplace_summary(
+    db: Session,
+    days: int = 30,
+    now: datetime | None = None,
+) -> AdminMarketplaceSummaryOut:
+    """Aggregate read-only Admin marketplace gross/commission, listings, localities, and negotiation KPIs."""
+    ref = now or datetime.now(timezone.utc)
+    tz = _tz()
+    cutoff = ref - timedelta(days=days)
+
+    payments = (
+        db.query(Payment)
+        .options(selectinload(Payment.booking).selectinload(Booking.listing))
+        .filter(Payment.status == PaymentStatus.COMPLETED, Payment.paid_at >= cutoff)
+        .order_by(Payment.paid_at.asc(), Payment.id.asc())
+        .all()
+    )
+
+    completed_bookings_all = (
+        db.query(Booking)
+        .options(selectinload(Booking.listing), selectinload(Booking.payments))
+        .filter(
+            Booking.status == BookingStatus.COMPLETED,
+            Booking.exit_time.isnot(None),
+            Booking.exit_time >= cutoff,
+        )
+        .all()
+    )
+
+    today_local = ref.astimezone(tz).date()
+    start_local = (ref - timedelta(days=days - 1)).astimezone(tz).date()
+    comm_day_map: dict[str, dict[str, int]] = {}
+    cur_d = start_local
+    while cur_d <= today_local:
+        comm_day_map[cur_d.isoformat()] = {
+            "gross_rs": 0,
+            "platform_fee_rs": 0,
+            "owner_net_rs": 0,
+            "completed_bookings": 0,
+        }
+        cur_d += timedelta(days=1)
+
+    gross_rs = 0
+    platform_fee_rs = 0
+    owner_net_rs = 0
+    type_counts: dict[str, int] = {ListingType.MANAGED_LOT.value: 0, ListingType.PRIVATE.value: 0}
+    type_rev: dict[str, int] = {ListingType.MANAGED_LOT.value: 0, ListingType.PRIVATE.value: 0}
+    loc_stats: dict[tuple[str, str], dict[str, int]] = defaultdict(
+        lambda: {"completed_bookings": 0, "gross_rs": 0}
+    )
+
+    private_paid_booking_ids: set[int] = set()
+    for p in payments:
+        bk = p.booking
+        lst = bk.listing if bk else None
+        ltype = lst.type if lst is not None else ListingType.MANAGED_LOT
+        amt = int(round(float(p.amount)))
+        pf = int(p.platform_fee)
+        oe = int(p.owner_earning)
+        type_rev[ltype.value] += amt
+
+        if ltype == ListingType.PRIVATE:
+            private_paid_booking_ids.add(p.booking_id)
+            gross_rs += amt
+            platform_fee_rs += pf
+            owner_net_rs += oe
+            if p.paid_at:
+                d_key = p.paid_at.astimezone(tz).date().isoformat()
+                if d_key in comm_day_map:
+                    comm_day_map[d_key]["gross_rs"] += amt
+                    comm_day_map[d_key]["platform_fee_rs"] += pf
+                    comm_day_map[d_key]["owner_net_rs"] += oe
+                    comm_day_map[d_key]["completed_bookings"] += 1
+
+    private_completed_bookings = 0
+    for bk in completed_bookings_all:
+        lst = bk.listing
+        ltype = lst.type if lst is not None else ListingType.MANAGED_LOT
+        type_counts[ltype.value] += 1
+        if ltype == ListingType.PRIVATE and lst is not None:
+            private_completed_bookings += 1
+            pay_sum = sum(
+                int(round(float(p.amount)))
+                for p in (bk.payments or [])
+                if p.status == PaymentStatus.COMPLETED
+            )
+            bucket = loc_stats[(lst.locality, lst.city)]
+            bucket["completed_bookings"] += 1
+            bucket["gross_rs"] += pay_sum
+
+    private_listings = db.query(Listing).filter(Listing.type == ListingType.PRIVATE).all()
+    active_listings = sum(1 for lst in private_listings if lst.status == ListingStatus.APPROVED)
+    pending_listings = sum(1 for lst in private_listings if lst.status == ListingStatus.PENDING)
+
+    bookings_by_listing_type = [
+        MarketplaceBookingTypePoint(
+            listing_type=lt,
+            count=type_counts[lt],
+            revenue_rs=type_rev[lt],
+        )
+        for lt in (ListingType.MANAGED_LOT.value, ListingType.PRIVATE.value)
+    ]
+
+    top_5_localities = [
+        MarketplaceLocalityPoint(
+            locality=loc,
+            city=city,
+            completed_bookings=vals["completed_bookings"],
+            gross_rs=vals["gross_rs"],
+        )
+        for (loc, city), vals in sorted(
+            loc_stats.items(),
+            key=lambda kv: (-kv[1]["completed_bookings"], -kv[1]["gross_rs"], kv[0][0]),
+        )[:5]
+    ]
+
+    neg_rows = (
+        db.query(Negotiation)
+        .filter(Negotiation.created_at >= cutoff)
+        .all()
+    )
+    neg_counts = defaultdict(int)
+    for n in neg_rows:
+        neg_counts[n.status] += 1
+    opened_total = len(neg_rows)
+    accepted_cnt = neg_counts[NegotiationStatus.ACCEPTED]
+    rejected_cnt = neg_counts[NegotiationStatus.REJECTED]
+    expired_cnt = neg_counts[NegotiationStatus.EXPIRED]
+    withdrawn_cnt = neg_counts[NegotiationStatus.WITHDRAWN]
+    unavailable_cnt = neg_counts[NegotiationStatus.UNAVAILABLE]
+    acc_rate = round((accepted_cnt / opened_total * 100.0) if opened_total else 0.0, 1)
+
+    commission_by_day = [
+        MarketplaceCommissionDayPoint(
+            date=d,
+            gross_rs=comm_day_map[d]["gross_rs"],
+            platform_fee_rs=comm_day_map[d]["platform_fee_rs"],
+            owner_net_rs=comm_day_map[d]["owner_net_rs"],
+            completed_bookings=comm_day_map[d]["completed_bookings"],
+        )
+        for d in sorted(comm_day_map.keys())
+    ]
+
+    return AdminMarketplaceSummaryOut(
+        days=days,
+        display_tz=settings.display_tz,
+        gross_rs=gross_rs,
+        platform_fee_rs=platform_fee_rs,
+        owner_net_rs=owner_net_rs,
+        completed_bookings=private_completed_bookings,
+        active_listings=active_listings,
+        pending_listings=pending_listings,
+        bookings_by_listing_type=bookings_by_listing_type,
+        top_5_localities=top_5_localities,
+        negotiations=MarketplaceNegotiationStatsOut(
+            opened=opened_total,
+            accepted=accepted_cnt,
+            rejected=rejected_cnt,
+            expired=expired_cnt,
+            withdrawn=withdrawn_cnt,
+            unavailable=unavailable_cnt,
+            acceptance_rate_pct=acc_rate,
+        ),
+        commission_by_day=commission_by_day,
+    )

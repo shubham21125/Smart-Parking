@@ -169,3 +169,30 @@
 | Color-literal grep (`web/src` excl. `_tokens.scss`) | PowerShell `Select-String` | `0` matches outside `_tokens.scss` | PASS |
 | Playwright suites (`P1` + `P3` Proofs 1–12) | `npx playwright test e2e/p1_emerald_slate.spec.mjs e2e/p3_negotiation.spec.mjs --reporter=list` | `4 passed (3.0m)`; `25` computed Emerald Slate DOM colors, `0` Axe serious/critical, `0` overflow (`390/768/1440 px`), `0` sub-44 px targets, `0` leaked maps/ScrollTriggers/blobs/routePollers after 5 cycles, `0` unexpected console/page errors | PASS |
 
+---
+
+## P4 — Marketplace Analytics, Seed History, CSV Security, Legacy Move, E2E & Docs
+
+- **CSV Formula-Injection Fix (`backend/services/analytics.py`):** Added `sanitize_csv_cell()` / `_sanitize_csv_row()` prefixing text cells starting with `=`, `+`, `-`, or `@` with a single quote (`'`) across `bookings`, `payments`, `gate_logs`, and `occupancy` CSV exports while keeping numbers and header rows untouched (`tests/test_p4_admin_and_security.py`).
+- **Admin Marketplace Summary Endpoint & UI (`GET /admin/marketplace-summary?days=`):**
+  - Read-only `ADMIN`-only endpoint (`401` logged out, `403` non-admin) returning `gross_rs`, `platform_fee_rs`, `owner_net_rs` (reconciling 1:1 with `payments` table `PRIVATE` settlements & `gross_rs == platform_fee_rs + owner_net_rs`), `completed_bookings`, `active_listings`, `pending_listings`, `bookings_by_listing_type`, `top_5_localities`, `negotiations` stats (`opened`, `accepted`, `rejected`, `expired`, `withdrawn`, `unavailable`, `acceptance_rate_pct`), and daily `commission_by_day` series (`docs/API_CONTRACT.md`).
+  - Added `"Marketplace"` 5-card KPI row + locality/type breakdown and 2 shared-token Chart.js visualizations (`Commission by Day` stacked Owner Net + hatched Platform Fee; `Negotiations by Outcome`) with accessible `"View data"` (`tabindex="0" role="region"`) tables in `web/src/pages/adminDashboard.js` and `web/src/utils/adminCharts.js` (updated `web/e2e/p1_emerald_slate.spec.mjs` active chart expectation from `6` to `8`).
+- **Seed Completed Marketplace History (`seed.py`):** Added `_seed_completed_marketplace_bookings()` creating `25` deterministic `COMPLETED` `PRIVATE` bookings weighted toward weekdays across approved listings, computed strictly via `calculate_booking_fee()` and `compute_commission()` with GRANTED `GateLog` entries and `COMPLETED` payments so owner earnings (`GET /me/earnings`) and Admin Marketplace charts are populated cleanly while preserving managed-lot metrics and the `3` P2 demo negotiations.
+- **Relocation, Launcher, Fonts & Security Hygiene:**
+  - Moved Streamlit UI from `frontend/` to `legacy_streamlit/` via `git mv`; updated `run_all.py` (`--legacy` points to `legacy_streamlit/app.py`, default binds `127.0.0.1:8000` with built `web/dist` instructions, preserving `--dev` and `--lan` credential warnings).
+  - Switched `web/src/main.js` to Latin-only `@fontsource/inter/latin-{300..700}.css` and `@fontsource/jetbrains-mono/latin-{400..700}.css` (reduced dist CSS from `159.91 kB` / `43.69 kB` gzip down to `105.16 kB` / `15.97 kB` gzip; `18` Latin font files only).
+  - Hardened `.gitignore` (covering `.env`, `*.db*`, `data/qr_codes/*`, `node_modules/`, `dist/`, Playwright outputs, caches, `debug.log`) and updated `.env.example` with loud credential replacement warning and `NEGOTIATION_SCOPE` / limit variables.
+- **Consolidated E2E Suite (`npm run e2e`) & Docs:** Added `web/e2e/p4_e2e_suite.spec.mjs` exercising Journeys (a)–(e), keyboard-only traversal (`Tab`/`Enter`/`Space`/`Escape` across 9 routes/states), mobile RBAC hiding `#/admin` from non-admins, reduced motion + localhost-only offline mode, Performance API metrics, and generated fresh `docs/screenshots/web/` (`1440 px` & `390 px`) assets. Updated `README.md` (with Mermaid architecture & ER diagrams, PowerShell setup notes, demo credentials), `docs/API_CONTRACT.md`, `docs/PROJECT_REPORT.md`, `docs/VIVA_QA.md` (kept Q1–Q25 + added Q26–Q50), `docs/PPT_OUTLINE.md`, and `docs/KNOWN_ISSUES.md`.
+
+### P4 Verification Gate Results
+
+| Check | Command | Measured Result | Status |
+| :--- | :--- | :--- | :--- |
+| Backend full test suite | `pytest -v --tb=short` | `162 passed, 2 warnings` in `169.83s` (`16` modules; `125` baseline + `33` P2 + `4` P4; temp DBs only) | PASS |
+| Frontend unit tests (`TZ=America/New_York`) | `npx vitest run` | `9` files, `38` tests passed (`1.56s`) | PASS |
+| Production web bundle (Latin fonts) | `npm run build` | Entry JS `47.07 kB` gzip (`131.95 kB` raw); Entry CSS `15.97 kB` gzip (`105.16 kB` raw); `18` Latin-only font files; `0` errors | PASS |
+| Contrast audit (Emerald Slate) | `node ..\scripts\check_contrast.mjs` | `38/38` pairs passed | PASS |
+| Static palette token gate | `node ..\scripts\check_palette_tokens.mjs` | `0` literals outside `_tokens.scss`, `0` invalid colors inside `_tokens.scss` | PASS |
+| Color-literal grep (`web/src` excl. `_tokens.scss`) | PowerShell `Select-String` | `0` matches outside `_tokens.scss` | PASS |
+| Consolidated Playwright suite (`P1` + `P3` + `P4`) | `npm run e2e` | `7 passed (3.7m)`; `25` computed Emerald Slate colors, `0` Axe serious/critical (incl. modal & live toast), `0` overflow (`390/768/1440`), `0` sub-44 px targets, CLS `0` (`homePerf` `120/185 ms`, `adminPerf` `132/195 ms`), `0` unexpected console/page errors | PASS |
+

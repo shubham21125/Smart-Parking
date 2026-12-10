@@ -1,164 +1,334 @@
-# Smart Parking Management System (Python & Computer Vision)
+# ParkShare (SmartPark) — Smart Parking & Peer-to-Peer Spot Marketplace
 
-A local, single-machine **Real-Time Vehicle Parking Management System** built across five integrated layers—combining OpenCV slot occupancy detection, reservation management, cryptographically signed QR gate access, configurable `Decimal` fee calculation with PDF receipts, and a 30-day admin analytics dashboard.
+A complete local-first **Smart Parking & Peer-to-Peer Driveway Marketplace** built with a **FastAPI** backend, an OpenCV slot-occupancy pipeline, SQLite (`WAL` mode + strict UTC timestamps), and a custom modern SPA in `web/` (**HTML, Emerald Slate SCSS tokens, vanilla ES modules, GSAP, Chart.js, Leaflet, Lucide, jsQR**) — plus the archived multipage Streamlit UI under `legacy_streamlit/` (`--legacy`).
 
-Everything runs locally with zero paid APIs, cloud services, Docker containers, or external ML model downloads.
+Everything runs locally on a single machine with **zero cloud API keys, zero payment fees, and zero external model weight downloads**.
 
 ---
 
-## System Layers
+## Key Capabilities
 
-| Layer | Feature | Key Modules |
+| Area | Highlight Features | Key Modules |
 | :--- | :--- | :--- |
-| **L1 — Live Slot Display** | Background OpenCV detector + synthetic/webcam/MP4 feed + 2 s polling grid | `vision/worker.py`, `vision/detector.py`, `vision/synthetic_lot.py`, `backend/services/slot_status.py`, `frontend/pages/1_Live_Slots.py` |
-| **L2 — Auth & Booking** | PBKDF2-HMAC user auth, JWT login, overlap & 15-min CV checks, 3-booking cap, auto-expiry | `backend/auth.py`, `backend/services/booking.py`, `backend/routers/bookings.py`, `frontend/pages/2_Book_Slot.py` |
-| **L3 — QR Entry Gate** | Separate `QR_SECRET`-signed entry QR PNGs, `cv2.QRCodeDetector` scan, `gate_logs` audit trail | `backend/services/qr_service.py`, `backend/routers/gate.py`, `frontend/qr_utils.py`, `frontend/pages/3_Gate_Scanner.py` |
-| **L4 — Exit, Fee Engine & Receipts** | JSON-driven Rs fee engine (`Decimal` + `ROUND_CEILING`), mock UPI/Card checkout, `fpdf2` PDF receipt | `config/fee_rules.json`, `backend/services/fee_engine.py`, `backend/services/payment.py`, `backend/services/receipt.py`, `frontend/pages/4_Exit_and_Payment.py` |
-| **L5 — Admin Analytics & Control** | 30-day synthetic history seeder, Plotly analytics charts, CSV export, slot maintenance toggles | `seed.py`, `backend/services/analytics.py`, `backend/routers/admin.py`, `frontend/pages/5_Admin_Dashboard.py` |
+| **L1 — Managed Lot Live Feed** | Daemon `VisionWorker` OpenCV contour/threshold detector, synthetic 12-bay simulator + webcam/MP4 support, `2 s` polling grid | `vision/worker.py`, `vision/detector.py`, `vision/synthetic_lot.py`, `backend/services/slot_status.py`, `web/src/pages/liveSlots.js` |
+| **L2 — Managed Lot Booking** | PBKDF2-HMAC auth, JWT login (`sessionStorage`), half-open overlap guard, 15-min CV rule, 3-booking cap, no-show expiry | `backend/auth.py`, `backend/services/booking.py`, `backend/routers/bookings.py`, `web/src/pages/bookSlot.js` |
+| **L3 — Signed QR Gate Access** | Separate `QR_SECRET` HS256 tickets, browser `jsQR` / `BarcodeDetector` upload & webcam scanner, barrier animation & `gate_logs` | `backend/services/qr_service.py`, `backend/routers/gate.py`, `web/src/pages/gateScanner.js`, `web/src/ui/qrScanner.js` |
+| **L4 — Fee Engine & Receipts** | Whole-rupee `Decimal` (`ROUND_CEILING`) billing (`grace=15m`, hourly snapshot/capped rates, overstay surcharge), mock UPI/Card, `fpdf2` PDF receipts | `config/fee_rules.json`, `backend/services/fee_engine.py`, `backend/services/payment.py`, `backend/services/receipt.py`, `web/src/pages/exitPayment.js` |
+| **L5 — Admin & Marketplace Summary** | Role-protected analytics, `15%` platform commission breakdown, listing moderation, formula-safe CSV exports, maintenance toggles | `backend/services/analytics.py`, `backend/routers/admin.py`, `web/src/pages/adminDashboard.js`, `web/src/utils/adminCharts.js` |
+| **V3 — Peer Spot Marketplace** | Geolocation Haversine search (coords never placed in URLs), timezone-aware DST-safe weekly/dated schedules & blocks, Host wizard & earnings | `backend/services/listings.py`, `backend/services/availability.py`, `web/src/pages/{findParking,spotDetail,hostListings,hostEdit}.js` |
+| **V3 — Price Negotiation** | Configurable `FULL` (`3` offers / `3` counters) & `SIMPLE` (`1` / `0`) scopes, zero-leak auto-accept, `BEGIN IMMEDIATE` locks, cooldown & fallback search | `backend/services/negotiation.py`, `backend/routers/negotiations.py`, `web/src/pages/offers.js` |
 
 ---
 
-## Architecture (Two-Process Design)
+## System Architecture
 
-The system strictly separates backend state/CV processing (**Process A**) from the presentation UI (**Process B**). Streamlit never imports SQLAlchemy or touches `parking.db` directly; every UI action goes over HTTP.
+FastAPI (`uvicorn :8000`) serves both the REST JSON API and the production Vite bundle (`web/dist/` mounted last on `/`), isolating UI rendering from database transactions while sharing one in-memory JPEG buffer with `VisionWorker`.
 
 ```mermaid
 flowchart LR
-    subgraph ProcessA["Process A: FastAPI Backend (uvicorn :8000)"]
-        API["FastAPI App & Routers\n(auth, bookings, gate, payments, admin, /slots)"]
-        Lifespan["App Lifespan Manager"]
-        VisionThread["VisionWorker Thread\n(daemon, polls every VISION_INTERVAL s)"]
-        Det["OpenCV Detector\n(adaptiveThreshold + morphology)"]
-        JpegBuf[("In-Memory Annotated\nJPEG + Lock")]
-        DB[("SQLite DB (parking.db)\nWAL Mode + UTCDateTime")]
+    Browser["Browser SPA (web/dist -> Vite, GSAP, Chart.js, Leaflet, jsQR, Lucide)"]
+    Legacy["Legacy Streamlit UI (legacy_streamlit/ -> opt-in --legacy :8501)"]
 
-        Lifespan -->|starts/stops| VisionThread
-        VisionThread -->|reads frames| Det
-        Det -->|annotated frame| JpegBuf
-        VisionThread -->|updates cv_occupied & history| DB
-        API <-->|SQLAlchemy ORM| DB
-        API -->|reads /vision/frame.jpg| JpegBuf
+    subgraph Backend["FastAPI Server (uvicorn 127.0.0.1:8000)"]
+        API["REST Routers\n(/auth, /slots, /listings, /negotiations,\n/bookings, /gate, /payments, /admin)"]
+        Static["Static Mount /\n(web/dist/index.html + Latin fonts)"]
+        Tasks["Lifespan & Async Expiry Task\n(booking & negotiation TTL cleanup)"]
+        Vision["VisionWorker Daemon Thread\n(OpenCV adaptiveThreshold + lock JPEG buf)"]
+        SQLite[("SQLite DB (parking.db)\nWAL Mode + PRAGMA foreign_keys=ON\n+ BEGIN IMMEDIATE write locks")]
+
+        Tasks -->|periodic expiry| SQLite
+        Vision -->|cv_occupied & occupancy_history| SQLite
+        API <-->|SQLAlchemy 2.0 ORM| SQLite
+        API -->|reads latest JPEG| Vision
     end
 
-    subgraph ProcessB["Process B: Streamlit Frontend (:8501)"]
-        Pages["Multipage UI\n(Live Slots, Book Slot, Gate Scanner,\nExit & Payment, Admin Dashboard)"]
-        Client["frontend/api_client.py\n(requests.Session HTTP)"]
-        Pages --> Client
-    end
+    Browser -->|"HTTP JSON + Bearer JWT + 2s/8s Polling"| API
+    Browser -->|"GET / & assets"| Static
+    Legacy -->|"HTTP REST (optional --legacy)"| API
+```
 
-    Client -->|"REST JSON + Bearer JWT\n+ GET /vision/frame.jpg (every 2s)"| API
+---
+
+## Entity-Relationship Diagram (V3 Schema)
+
+```mermaid
+erDiagram
+    users ||--o{ listings : owns
+    users ||--o{ bookings : reserves
+    users ||--o{ negotiations : negotiates
+    listings ||--o{ slots : contains
+    listings ||--o{ availability_rules : defines
+    listings ||--o{ availability_windows : adds
+    listings ||--o{ availability_blocks : blocks
+    listings ||--o{ negotiations : hosts
+    slots ||--o{ bookings : hosts
+    bookings ||--o| payments : settles
+    bookings ||--o{ gate_logs : audits
+    bookings |o--o| negotiations : originates_from
+    negotiations ||--o{ negotiation_events : records
+
+    users {
+        int id PK
+        string name
+        string email UK
+        string password_hash
+        enum role "USER | ADMIN"
+        datetime created_at
+    }
+
+    listings {
+        int id PK
+        int owner_id FK
+        enum type "MANAGED_LOT | PRIVATE"
+        string title
+        string locality
+        string city
+        string address_private
+        float lat
+        float lng
+        enum vehicle_types "CAR | BIKE | BOTH"
+        int price_per_hour
+        int bike_price_per_hour "nullable"
+        int daily_cap "nullable"
+        bool negotiable
+        int auto_accept_price_per_hour "private threshold"
+        int capacity
+        enum status "PENDING | APPROVED | REJECTED | PAUSED"
+        string tz "IANA timezone"
+        enum availability_mode "ALWAYS | SCHEDULED"
+    }
+
+    availability_rules {
+        int id PK
+        int listing_id FK
+        int day_of_week "0=Mon .. 6=Sun"
+        string start_local_time "HH:MM"
+        string end_local_time "HH:MM or 24:00"
+    }
+
+    availability_windows {
+        int id PK
+        int listing_id FK
+        datetime start_utc
+        datetime end_utc
+        string note
+    }
+
+    availability_blocks {
+        int id PK
+        int listing_id FK
+        datetime start_utc
+        datetime end_utc
+        string reason
+    }
+
+    slots {
+        int id PK
+        int listing_id FK
+        string label
+        string zone "A | B | PVT"
+        string roi_json
+        bool is_maintenance
+        bool cv_occupied
+        datetime cv_updated_at
+    }
+
+    negotiations {
+        int id PK
+        int listing_id FK
+        int renter_id FK
+        int owner_id FK
+        int booking_id FK "unique nullable"
+        enum status "OPEN | ACCEPTED | REJECTED | EXPIRED | WITHDRAWN | UNAVAILABLE"
+        enum turn "RENTER | OWNER"
+        int list_price_snapshot
+        int current_price
+        int renter_offers_used
+        int owner_counters_used
+        datetime expires_at
+    }
+
+    negotiation_events {
+        int id PK
+        int negotiation_id FK
+        int actor_id FK "nullable SYSTEM"
+        enum actor_role "RENTER | OWNER | SYSTEM"
+        enum kind "OFFER | COUNTER | ACCEPT | REJECT | WITHDRAW | EXPIRE | SYSTEM"
+        int price_per_hour "nullable"
+        string note "escaped <=200 chars"
+        datetime created_at
+    }
+
+    bookings {
+        int id PK
+        int user_id FK
+        int slot_id FK
+        int listing_id FK
+        int negotiation_id FK "unique nullable"
+        string vehicle_number
+        enum vehicle_type "CAR | BIKE"
+        datetime start_time
+        datetime end_time
+        enum status "RESERVED | ACTIVE | COMPLETED | CANCELLED | EXPIRED"
+        int rate_snapshot
+        int daily_cap_snapshot
+        int commission_pct_snapshot
+        datetime entry_time
+        datetime exit_time
+    }
+
+    payments {
+        int id PK
+        int booking_id FK "unique"
+        int amount
+        int base_fee
+        int overstay_fee
+        int platform_fee
+        int owner_earning
+        enum method "MOCK_UPI | MOCK_CARD"
+        enum status "PENDING | COMPLETED | FAILED"
+        datetime paid_at
+    }
+
+    gate_logs {
+        int id PK
+        datetime timestamp
+        enum direction "ENTRY | EXIT"
+        int booking_id FK "nullable"
+        enum result "GRANTED | DENIED"
+        string reason
+    }
+
+    occupancy_history {
+        int id PK
+        datetime timestamp
+        int total_slots
+        int occupied_slots
+    }
 ```
 
 ---
 
 ## Tech Stack
 
-- **Runtime:** Python 3.10+ (verified on Python 3.13 on Windows)
-- **Backend API & Auth:** FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.0 (SQLite WAL), PyJWT (`HS256`), `python-dotenv`, `hashlib.pbkdf2_hmac` (stdlib, 100,000 SHA-256 iterations)
-- **Computer Vision & QR:** OpenCV (`opencv-python`), NumPy, `qrcode[pil]`
-- **Frontend & Analytics:** Streamlit (`st.fragment(run_every=2)` for live feed, `st.camera_input` + upload fallback), Requests, Pandas, Plotly, FPDF2
-- **Testing:** `pytest`, `httpx` (`72` automated tests across unit, CV, API, and end-to-end flows)
-- **Explicit Exclusions:** No `streamlit-webrtc`, Celery, Redis, Docker, or pretrained deep-learning weight downloads.
+- **Backend:** Python `3.10+` (`3.13` verified on Windows), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.0, SQLite (`WAL` + `BEGIN IMMEDIATE`), PyJWT, `hashlib.pbkdf2_hmac` (`100,000` SHA-256 iterations), FPDF2, OpenCV (`opencv-python`), NumPy, `qrcode[pil]`.
+- **Frontend (`web/`):** Node `18+` (Vite 6, Sass, vanilla ES modules), Emerald Slate token architecture, `@fontsource/inter` & `@fontsource/jetbrains-mono` (Latin subsets only), Lucide icons, GSAP 3 + `ScrollTrigger`, Chart.js 4, Leaflet 1.9, `jsQR`.
+- **Verification:** `pytest` (`162` tests), `vitest` (`38` tests in `TZ=America/New_York`), Playwright + `@axe-core/playwright` (`7` E2E specs across 390/768/1440 px), contrast & static palette gates (`0` literals outside `_tokens.scss`).
 
 ---
 
-## Windows Setup & Running
+## Windows Setup & Running (PowerShell)
 
-### 1. Create Environment & Install Dependencies
+> **Important PowerShell Notes (Windows PowerShell 5.1):**
+> - Run Python/backend commands from inside **`parking_system/`** (`Set-Location parking_system`).
+> - Do **not** use `&&` in Windows PowerShell 5.1; separate chained commands with **`;`** instead.
+> - Requires **Python 3.10+** and **Node.js 18+** (`node -v`).
+
+### 1. Python Environment & Dependencies
 ```powershell
-cd parking_system
+Set-Location parking_system
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-### 2. Configure `.env`
+### 2. Configure Environment (`.env`)
 ```powershell
-copy .env.example .env
+Copy-Item .env.example .env
 ```
-Key `.env` variables:
-- `JWT_SECRET` / `QR_SECRET` — distinct HMAC signing secrets (change both before sharing or deploying)
-- `ADMIN_USERNAME` / `ADMIN_PASSWORD` — default admin credentials seeded automatically on backend startup and `seed.py`
-- `DISPLAY_TZ` — UI/report display timezone (default `Asia/Kolkata`; database always stores timezone-aware UTC)
-- `VIDEO_SOURCE` — `synthetic` (default deterministic 12-slot simulator), `webcam` (`cv2.VideoCapture(0)`), or path to an `.mp4` video file
-- `DETECTION_THRESHOLD` (`500`) & `VISION_INTERVAL` (`3` seconds)
+> **Security Note:** `.env` is ignored by Git (`.gitignore`). Edit `.env` to replace `JWT_SECRET`, `QR_SECRET`, and `ADMIN_PASSWORD` with strong custom values before exposing on a network. Keep `NEGOTIATION_SCOPE=FULL` (default `3` offers / `3` counters) or set `NEGOTIATION_SCOPE=SIMPLE` (`1` offer, no counters).
 
-### 3. Seed 30 Days of Realistic History
+### 3. Build the Web Frontend
 ```powershell
-python seed.py
+Set-Location web
+npm ci
+npm run build
+Set-Location ..
 ```
-This populates the 12 parking slots (`A1`–`A6`, `B1`–`B6`), the `.env` admin user, demo driver accounts, and 30 days of realistic weekday/peak-hour bookings, exits, payments (calculated via `fee_engine.calculate_fee`), `gate_logs`, and `occupancy_history`. Pass `--reset` (`python seed.py --reset`) to wipe and regenerate cleanly.
 
-### 4. Start Both Processes Together
+### 4. Seed the Deterministic Dataset
+```powershell
+python seed.py --reset
+```
+Creates the 12-bay managed lot (`A1`–`B6`), `30` days of rush-hour managed history, `.env` admin user, `6` demo drivers, `8` spot owners, `14` private listings (`11 APPROVED`, `2 PENDING`, `1 REJECTED`), `25 COMPLETED` marketplace bookings with real `15%` platform fee / owner earnings splits, `3` future reservations, and `3` demo negotiation threads (`OPEN`, `ACCEPTED`, `REJECTED`).
+
+### 5. Launch ParkShare
 ```powershell
 python run_all.py
 ```
-- **Frontend UI:** http://localhost:8501
-- **Backend API:** http://localhost:8000
-- **Interactive API Docs (Swagger):** http://localhost:8000/docs
-
-Press **`Ctrl+C`** in the launcher terminal to terminate both Streamlit and Uvicorn cleanly (with Windows process-tree fallback so no background processes remain orphaned).
-
-> **Default Admin Login:** Using the unmodified `.env.example`, log in on the **Admin Dashboard** (or Book Slot page) with username/email **`admin`** (stored as **`admin@parking.local`**) and password **`AdminPass123`**. Update `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` for non-demo use.
->
-> **Demo Drivers & Marketplace Hosts:** `seed.py` populates 6 demo drivers (`aarav.demo@parking.local`, `priya.demo@parking.local`, `rohan.demo@parking.local`, `sneha.demo@parking.local`, `kavya.demo@parking.local`, `vikram.demo@parking.local`) and 8 spot owners (`owner1.demo@parking.local` through `owner8.demo@parking.local`). Every seeded demo driver and owner account uses password **`DemoPass123`**.
+- **Web App:** `http://localhost:8000/`
+- **Swagger API Docs:** `http://localhost:8000/docs`
+- **Optional modes:**
+  - `python run_all.py --dev` — also starts Vite HMR dev server (`http://127.0.0.1:5173`)
+  - `python run_all.py --legacy` — also launches the archived Streamlit UI (`legacy_streamlit/app.py` on `:8501`)
+  - `python run_all.py --lan` — opt-in `0.0.0.0` binding (change default credentials in `.env` first)
+- Press **`Ctrl+C`** to shut down cleanly (`run_all.py` terminates the entire child process tree on Windows without orphan listeners).
 
 ---
 
-## Demo Walkthrough
-
-1. **Monitor Live Availability (`1_Live_Slots`):** View the live annotated camera stream (`GET /vision/frame.jpg` refreshed every 2 s) side-by-side with the 12-slot status grid derived exclusively from `get_slot_status(slot, now)`.
-2. **Register & Reserve (`2_Book_Slot`):** Register a driver account (e.g., `rohan.verma@parking.local`) or sign in. Review each slot's existing booked windows, choose a vacant slot and window, and receive a signed QR PNG.
-3. **Enter at Gate (`3_Gate_Scanner`):** Switch to **Upload QR Image** (or **Camera Snapshot**), submit the booking QR PNG (`POST /gate/entry`), and observe **GATE OPEN — Entry Granted**. Scanning the same QR again shows **GATE CLOSED — Entry Denied** (`ALREADY_ENTERED`), with both events recorded in `gate_logs`.
-4. **Exit, Pay & Receipt (`4_Exit_and_Payment`):** Scan the active QR on exit (`POST /gate/exit`) to inspect the itemized Rs fee breakdown (base + overstay), complete **Mock UPI** or **Mock Card** payment (automatically skipped if duration ≤ 15-min grace = Rs 0), and download the **PDF Receipt**.
-5. **Admin Analytics & Maintenance (`5_Admin_Dashboard`):** Sign in with the admin account to review KPI cards, interactive Plotly trends (daily revenue, hourly arrival/occupancy curve, weekday demand, vehicle mix, zone revenue, 30-day occupancy timeline), toggle any slot into `MAINTENANCE`, filter tables, and download CSV exports.
-
----
-
-## Screenshots
-
-| Page | Preview |
-| :--- | :--- |
-| **Live Slots** — Annotated CV camera feed + unified 12-slot grid | ![Live Slots](docs/screenshots/01_live_slots.png) |
-| **Book Slot with QR** — Confirmed reservation + signed entry QR PNG | ![Book Slot QR](docs/screenshots/02_book_slot_qr.png) |
-| **Gate Scanner (Granted)** — Valid entry QR opens gate and logs `GRANTED` | ![Gate Granted](docs/screenshots/03_gate_scanner_granted.png) |
-| **Gate Scanner (Denied)** — Re-scanned `ACTIVE` QR denied and logged | ![Gate Denied](docs/screenshots/04_gate_scanner_denied.png) |
-| **Exit & Payment** — Itemized Rs fee breakdown + mock UPI/Card checkout | ![Exit Fee Payment](docs/screenshots/05_exit_fee_payment.png) |
-| **Paid Receipt** — Completed checkout + `fpdf2` PDF receipt download | ![Exit Receipt](docs/screenshots/06_exit_receipt.png) |
-| **Admin Dashboard (KPIs & Charts)** — 30-day revenue, peak hours, vehicle/zone mix | ![Admin KPIs and Charts](docs/screenshots/07_admin_dashboard_kpis_charts.png) |
-| **Admin Maintenance Toggle & Records** — `B6` in `MAINTENANCE` + filterable CSV tables | ![Admin Maintenance](docs/screenshots/08_admin_maintenance_toggle.png) |
-
----
-
-## Running Tests
+## Running Verification Tests
 
 ```powershell
-pytest -s -v
+# 1. Backend tests (162 tests across unit, CV, migration, fee, geo, concurrency & security suites)
+Set-Location parking_system
+pytest -q
+
+# 2. Frontend unit tests (38 tests, forced DST timezone check)
+Set-Location web
+$env:TZ="America/New_York"; npx vitest run
+
+# 3. Palette contrast & token hygiene gates
+node ..\scripts\check_contrast.mjs
+node ..\scripts\check_palette_tokens.mjs
+
+# 4. Consolidated end-to-end Playwright suite (uses temp DB + temp QR dir only; never touches parking.db)
+npm run e2e
 ```
-Runs all **72 automated tests** covering fee rules (including every §7.4 worked example), slot-status precedence, overlap/CV/3-booking/expiry booking rules, QR signing & gate denial reasons, end-to-end exit/payment/PDF flow, synthetic CV accuracy, and admin RBAC/analytics.
 
 ---
 
-## Known Limitations
+## Demo Walkthrough & Accounts
 
-- **Snapshot-Only Camera QR Scanning:** Per architecture rules (`no streamlit-webrtc`), the Gate Scanner and Exit pages use `st.camera_input` (manual single-frame snapshot) plus PNG/JPG image upload rather than continuous live webcam video decoding in the browser.
-- **Simulated Payment Gateway:** Payments use local `MOCK_UPI` and `MOCK_CARD` validation (`process_mock_payment`) with no real banking rails, webhooks, or UPI settlement.
-- **Classical CV on Synthetic / Controlled Video:** By default `VIDEO_SOURCE=synthetic` runs a top-down 12-slot generator (`SyntheticLot`). Switching to real CCTV footage requires camera calibration (`vision/slot_mapper.py`) and is sensitive to shadows, heavy headlights, or oblique occlusion.
-- **Single-Machine SQLite Concurrency:** SQLite WAL handles local reads/writes cleanly for a single-machine college demo, but lacks row-level locking (`SELECT ... FOR UPDATE`) for high-concurrency distributed deployments.
+| Role | Login Identifier | Password | Highlight Flows |
+| :--- | :--- | :--- | :--- |
+| **Admin** | `admin` *(or `admin@parking.local`)* | `AdminPass123` *(or `.env` override)* | `#/admin` KPIs, Marketplace charts + `"View data"`, Listing Approvals, Maintenance Grid, CSV export |
+| **Driver (Demo)** | `rohan.demo@parking.local` *(also `aarav`, `priya`, `sneha`, `kavya`, `vikram` `.demo@parking.local`)* | `DemoPass123` | `#/find` geolocation search, `#/spot` direct booking & Make Offer, `#/offers` counter/accept/fallback, `#/gate`, `#/exit` |
+| **Host / Owner** | `owner1.demo@parking.local` .. `owner8.demo@parking.local` | `DemoPass123` | `#/host` listings, OPEN offer count badges, net earnings ledger, `#/host-edit` availability wizard & blocks |
 
-## Future Scope
+### Recommended Live Demo Flow
+1. **Home & Geolocation Search (`#/home` -> `#/find`):** Sign in as `rohan.demo@parking.local`, click **Use my location**, filter radius/time window, and inspect distance-sorted spots on Leaflet.
+2. **Make an Offer & Counter (`#/spot` -> `#/offers`):** Pick **Church St Shaded Porch** (`owner1`), submit a negotiated hourly offer (`KA01P4E2E1`), respond as `owner1.demo@parking.local` with a counter (`Rs 62/h`), then accept as Rohan to unlock the revealed private courtyard address and signed QR ticket.
+3. **Gate Entry & Exit Payment (`#/gate` -> `#/exit`):** Upload the QR PNG at Gate Scanner (**Entry Granted**), rescan to show duplicate **Entry Denied**, then run Exit & Payment (**Mock UPI**) to reconcile the exact `15%` platform fee and `owner1`'s live updated net payout on `#/host`.
+4. **Reject & Fallback Search (`#/offers`):** On a rejected negotiation, inspect the pre-filled **Find another nearby spot** fallback (budget filter ON, rejected spot excluded) and reserve an alternative bay.
+5. **Admin Marketplace & Approvals (`#/admin` -> `#/live`):** Sign in as `admin`, review **Marketplace Commission by Day** & **Negotiations by Outcome** charts + `"View data"` tables, approve pending **Indiranagar 100ft Stilt Bay**, toggle a slot to `MAINTENANCE` (verifying instant sync on `#/live`), and download a formula-safe CSV.
 
-- **Automatic License Plate Recognition (ALPR):** OCR extraction of plates at entry/exit barriers to cross-verify against booking records automatically.
-- **Deep Learning Detector (YOLO / CNN):** Replace pixel-count thresholding with lightweight local ONNX/YOLO inference for oblique angles, night lighting, and vehicle-type classification (`CAR` vs `BIKE`).
-- **Production Payment Gateway:** Integrate Razorpay/Stripe Checkout with signed webhook verification.
-- **Hardware / IoT Integration:** Connect Raspberry Pi GPIO or MQTT controllers for physical boom barriers and ultrasonic slot LEDs.
-- **Mobile Driver App & Navigation:** Native iOS/Android client with turn-by-turn indoor bay guidance and push expiration alerts.
+---
+
+## Screenshots (`docs/screenshots/web/`)
+
+| Screen | 1440 px Desktop | 390 px Mobile |
+| :--- | :--- | :--- |
+| **Hero Home** | ![Home Desktop](docs/screenshots/web/home_1440.png) | ![Home Mobile](docs/screenshots/web/home_390.png) |
+| **Find Parking** | ![Find Parking Desktop](docs/screenshots/web/find_1440.png) | ![Find Parking Mobile](docs/screenshots/web/find_390.png) |
+| **Spot Detail & Rules** | ![Spot Detail Desktop](docs/screenshots/web/spot_1440.png) | ![Spot Detail Mobile](docs/screenshots/web/spot_390.png) |
+| **Offers Inbox & Accepted Ticket** | ![Offers Accepted Desktop](docs/screenshots/web/offers_accepted_1440.png) | ![Offers Accepted Mobile](docs/screenshots/web/offers_accepted_390.png) |
+| **Gate Granted / Exit Paid** | ![Exit Paid Desktop](docs/screenshots/web/exit_paid_1440.png) | ![Gate Granted Mobile](docs/screenshots/web/gate_granted_390.png) |
+| **Admin Marketplace & Analytics** | ![Admin Desktop](docs/screenshots/web/admin_1440.png) | ![Admin Mobile](docs/screenshots/web/admin_390.png) |
+| **Host Dashboard & Approvals** | ![Host Desktop](docs/screenshots/web/host_1440.png) | ![Live Slots Mobile](docs/screenshots/web/live_slots_390.png) |
+
+---
+
+## Known Limitations & Future Scope
+
+See [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) for security trade-offs, operational caveats (single-process in-memory rate limits, `sessionStorage` JWTs, mock payments, OSM tile privacy, `VisionWorker` polling lag), and deferred v3 extensions (host photos, wallets/payouts, reviews, disputes, owner check-in). Future production steps include PostgreSQL + `EXCLUDE USING GIST` booking constraints, ONNX/YOLO inference with ALPR, real payment webhooks, and IoT boom-barrier relays.
 
 ---
 
 ## Additional Documentation
 
 - [Project Report](docs/PROJECT_REPORT.md)
-- [Viva Voce Q&A (25 Questions)](docs/VIVA_QA.md)
-- [Presentation Outline (14 Slides)](docs/PPT_OUTLINE.md)
-- [Authoritative Specification](SPEC.md)
+- [API Contract](docs/API_CONTRACT.md)
+- [Viva Voce Q&A (51 Questions)](docs/VIVA_QA.md)
+- [Presentation Outline](docs/PPT_OUTLINE.md)
+- [Known Issues & Caveats](docs/KNOWN_ISSUES.md)
+- [Implementation Progress & Verification Logs](docs/PROGRESS.md)

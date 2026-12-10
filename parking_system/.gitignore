@@ -1,19 +1,30 @@
+# Environment secrets & local configuration
 .env
+*.local.env
+
+# SQLite databases & journals
 *.db
 *.db-wal
 *.db-shm
+
+# Generated QR PNGs (keep directory placeholder)
 data/qr_codes/*
 !data/qr_codes/.gitkeep
+
+# Python & test caches
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 .pytest_cache/
+.coverage
+htmlcov/
 
-# Web frontend build & dev tooling
-web/node_modules/
-web/dist/
-web/.vite/
-web/test-results/
-web/playwright-report/
-web/blob-report/
+# Node, Vite, & Playwright artifacts
+node_modules/
+dist/
+.vite/
+test-results/
+playwright-report/
+blob-report/
 web/e2e/.auth/
-
+debug.log

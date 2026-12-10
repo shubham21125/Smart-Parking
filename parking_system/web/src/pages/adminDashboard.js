@@ -10,6 +10,7 @@ import {
   getAdminBookings,
   getAdminGateLogs,
   getAdminListings,
+  getAdminMarketplaceSummary,
   getAdminPayments,
   getAdminSlots,
   patchAdminListing,
@@ -70,6 +71,18 @@ const CHART_DEFS = [
     desc: "Historical lot occupancy percentage samples across the selected window.",
     ariaLabel: "Area line chart of lot occupancy percentage over time",
   },
+  {
+    id: "commission",
+    title: "Commission by Day",
+    desc: "Daily marketplace owner net payouts (solid slate) stacked with platform commission (hatched green).",
+    ariaLabel: "Stacked bar chart showing daily marketplace owner net payouts and platform fees",
+  },
+  {
+    id: "negotiations",
+    title: "Negotiations by Outcome",
+    desc: "Price offer thread counts split by Accepted, Rejected, Expired, Open, Withdrawn, and Unavailable.",
+    ariaLabel: "Bar chart summarizing negotiation outcomes across created offers",
+  },
 ];
 
 let mounted = false;
@@ -106,7 +119,51 @@ function renderAdminKpiCardHtml({ key, label, rawValue, money = false, suffix = 
   </article>`;
 }
 
-function renderChartDataTable(chartId, analytics) {
+function renderChartDataTable(chartId, analytics, marketplace = null) {
+  if (chartId === "commission") {
+    const rows = marketplace?.commission_by_day || [];
+    return html`<table class="sp-table">
+      <thead><tr><th>Date</th><th>Gross</th><th>Platform Fee</th><th>Owner Net</th><th>Completed</th></tr></thead>
+      <tbody>
+        ${rows.map(
+          (r) => html`<tr>
+            <td class="u-mono">${r.date}</td>
+            <td class="u-mono">${formatRs(r.gross_rs)}</td>
+            <td class="u-mono">${formatRs(r.platform_fee_rs)}</td>
+            <td class="u-mono">${formatRs(r.owner_net_rs)}</td>
+            <td class="u-mono">${r.completed_bookings}</td>
+          </tr>`
+        )}
+      </tbody>
+    </table>`;
+  }
+  if (chartId === "negotiations") {
+    const n = marketplace?.negotiations || {};
+    const opened = Number(n.opened || 0);
+    const accepted = Number(n.accepted || 0);
+    const rejected = Number(n.rejected || 0);
+    const expired = Number(n.expired || 0);
+    const withdrawn = Number(n.withdrawn || 0);
+    const unavailable = Number(n.unavailable || 0);
+    const stillOpen = Math.max(0, opened - accepted - rejected - expired - withdrawn - unavailable);
+    const rows = [
+      { outcome: "Accepted", count: accepted },
+      { outcome: "Rejected", count: rejected },
+      { outcome: "Expired", count: expired },
+      { outcome: "Open", count: stillOpen },
+      { outcome: "Withdrawn", count: withdrawn },
+      { outcome: "Unavailable", count: unavailable },
+    ];
+    return html`<table class="sp-table">
+      <thead><tr><th>Outcome</th><th>Threads</th><th>Share of Opened (${opened})</th></tr></thead>
+      <tbody>
+        ${rows.map((r) => {
+          const pct = opened > 0 ? `${Math.round((r.count / opened) * 1000) / 10}%` : "0%";
+          return html`<tr><td>${r.outcome}</td><td class="u-mono">${r.count}</td><td class="u-mono">${pct}</td></tr>`;
+        })}
+      </tbody>
+    </table>`;
+  }
   if (!analytics) return html`<div class="u-muted" style="padding: 12px;">No data loaded.</div>`;
 
   if (chartId === "daily") {
@@ -239,6 +296,7 @@ export async function mount(container, ctx) {
     loadingMain: true,
     lastUpdatedIso: null,
     analytics: null,
+    marketplace: null,
     slots: [],
     maintPendingIds: new Set(),
     maintFeedback: new Map(), // slotId -> { text, tone: "ok" | "error" }
@@ -335,7 +393,7 @@ export async function mount(container, ctx) {
               <div class="sp-chart-card__canvas-wrap">
                 <canvas id="admin-chart-canvas-${c.id}" role="img" aria-label="${c.ariaLabel}"></canvas>
               </div>
-              <div class="sp-chart-card__data-panel" id="admin-chart-data-${c.id}" hidden></div>
+              <div class="sp-chart-card__data-panel" id="admin-chart-data-${c.id}" tabindex="0" role="region" aria-label="${c.title} data table" hidden></div>
             </article>`
           )}
         </section>
@@ -473,6 +531,49 @@ export async function mount(container, ctx) {
             ${renderAdminKpiCardHtml({ key: "avg_duration_minutes", label: "Avg Stay Duration", rawValue: a.avg_duration_minutes, suffix: " min", decimals: 1, tone: "brand" })}
           </div>
         </div>
+
+        ${state.marketplace
+          ? html`<div class="sp-admin-kpi-group" id="admin-marketplace-kpi-group">
+              <div class="sp-admin-kpi-group__title">Marketplace (${state.marketplace.days}d window)</div>
+              <div class="sp-admin-kpi-group__grid sp-admin-kpi-group__grid--five">
+                ${renderAdminKpiCardHtml({ key: "mkt_gross_rs", label: "Marketplace Gross", rawValue: state.marketplace.gross_rs, money: true, tone: "brand" })}
+                ${renderAdminKpiCardHtml({ key: "mkt_platform_fee_rs", label: "Platform Commission", rawValue: state.marketplace.platform_fee_rs, money: true, tone: "vacant" })}
+                ${renderAdminKpiCardHtml({ key: "mkt_owner_net_rs", label: "Owner Net Payouts", rawValue: state.marketplace.owner_net_rs, money: true, tone: "online" })}
+                ${renderAdminKpiCardHtml({
+                  key: "mkt_active_listings",
+                  label: "Active Listings",
+                  rawValue: state.marketplace.active_listings,
+                  tone: "reserved",
+                  delta: `${state.marketplace.pending_listings} pending · ${state.marketplace.completed_bookings} completed`,
+                })}
+                ${renderAdminKpiCardHtml({
+                  key: "mkt_acceptance_rate_pct",
+                  label: "Offer Acceptance",
+                  rawValue: state.marketplace.negotiations?.acceptance_rate_pct ?? 0,
+                  suffix: "%",
+                  decimals: 1,
+                  tone: "brand",
+                  delta: `${state.marketplace.negotiations?.accepted ?? 0}/${state.marketplace.negotiations?.opened ?? 0} offers`,
+                })}
+              </div>
+              <div class="u-cluster" style="justify-content: space-between; margin-top: 6px; font-size: 0.82rem;">
+                <span class="u-muted">
+                  <strong>Mix:</strong>
+                  ${(state.marketplace.bookings_by_listing_type || [])
+                    .map((t) => `${t.listing_type}: ${t.count} (${formatRs(t.revenue_rs)})`)
+                    .join(" · ")}
+                </span>
+                <span class="u-muted">
+                  <strong>Top Localities:</strong>
+                  ${(state.marketplace.top_5_localities || []).length
+                    ? state.marketplace.top_5_localities
+                        .map((loc) => `${loc.locality} (${loc.completed_bookings})`)
+                        .join(", ")
+                    : "None yet"}
+                </span>
+              </div>
+            </div>`
+          : ""}
       `
     );
 
@@ -491,10 +592,10 @@ export async function mount(container, ctx) {
       canvasMap[def.id] = container.querySelector(`#admin-chart-canvas-${def.id}`);
       const dataPanel = container.querySelector(`#admin-chart-data-${def.id}`);
       if (dataPanel) {
-        setSafeHtml(dataPanel, renderChartDataTable(def.id, state.analytics));
+        setSafeHtml(dataPanel, renderChartDataTable(def.id, state.analytics, state.marketplace));
       }
     }
-    chartsModule.renderAllAdminCharts(state.analytics, canvasMap);
+    chartsModule.renderAllAdminCharts(state.analytics, canvasMap, state.marketplace);
   };
 
   const bindChartDataToggles = () => {
@@ -1274,14 +1375,16 @@ export async function mount(container, ctx) {
     if (refreshBtn) refreshBtn.disabled = true;
 
     try {
-      const [analytics, slots, adminListings] = await Promise.all([
+      const [analytics, marketplace, slots, adminListings] = await Promise.all([
         getAdminAnalytics(state.days, ctrl.signal),
+        getAdminMarketplaceSummary(state.days, ctrl.signal),
         getAdminSlots(ctrl.signal),
         getAdminListings("ALL", ctrl.signal),
       ]);
       if (!mounted || ctrl.signal.aborted) return;
 
       state.analytics = analytics;
+      state.marketplace = marketplace;
       state.slots = Array.isArray(slots) ? slots : [];
       state.listings = Array.isArray(adminListings) ? adminListings : [];
       state.loadingMain = false;

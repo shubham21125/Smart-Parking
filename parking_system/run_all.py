@@ -81,8 +81,8 @@ def main() -> None:
 
     if not args.dev and not args.legacy and not dist_index.is_file():
         print("Web frontend bundle not found (web/dist is missing).")
-        print("Build it with:")
-        print("    cd web && npm install && npm run build")
+        print("Build it with (PowerShell from parking_system/):")
+        print("    Set-Location web; npm install; npm run build")
         print()
 
     def _handle_sigterm(signum, frame):  # type: ignore[no-untyped-def]
@@ -120,7 +120,7 @@ def main() -> None:
         streamlit = subprocess.Popen(
             [
                 sys.executable, "-m", "streamlit",
-                "run", str(root / "frontend" / "app.py"),
+                "run", str(root / "legacy_streamlit" / "app.py"),
                 "--server.port", "8501",
                 "--server.address", host,
                 "--server.headless", "true",

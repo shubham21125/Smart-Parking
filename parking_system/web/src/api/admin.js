@@ -4,6 +4,10 @@ export function getAdminAnalytics(days = 30, signal) {
   return apiFetch("/admin/analytics", { params: { days }, signal });
 }
 
+export function getAdminMarketplaceSummary(days = 30, signal) {
+  return apiFetch("/admin/marketplace-summary", { params: { days }, signal });
+}
+
 export function getAdminSlots(signal) {
   return apiFetch("/admin/slots", { signal });
 }
