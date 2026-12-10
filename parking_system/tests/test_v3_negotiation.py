@@ -1002,7 +1002,7 @@ def test_concurrency_and_mutation_checks(neg_ctx: dict, monkeypatch: pytest.Monk
             db_row.close()
 
         def _expire():
-            time.sleep(0.015 if with_lock else 0.025)  # Align with FastAPI TestClient routing latency
+            time.sleep(0.015)  # Align cleanly with FastAPI TestClient routing latency
             db_e = SessionLocal()
             try:
                 return f"expired={expire_stale_negotiations(db_e, now=datetime.now(timezone.utc) + timedelta(seconds=5))}"
@@ -1084,7 +1084,7 @@ def test_concurrency_and_mutation_checks(neg_ctx: dict, monkeypatch: pytest.Monk
                     time.sleep(0.04)
                     return orig_free(*args, **kwargs)
                 m_ctx.setattr(neg_svc, "list_free_slots_for_listing", _slow_free)
-            elif label in ("counter_vs_accept", "duplicate_accepts", "two_negs_last_slot"):
+            elif label in ("counter_vs_accept", "duplicate_accepts", "two_negs_last_slot", "expiry_vs_accept"):
                 def _slow_load(*args, **kwargs):
                     res = orig_load(*args, **kwargs)
                     time.sleep(0.04)

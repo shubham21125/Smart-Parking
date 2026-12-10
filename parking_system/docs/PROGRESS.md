@@ -196,3 +196,27 @@
 | Color-literal grep (`web/src` excl. `_tokens.scss`) | PowerShell `Select-String` | `0` matches outside `_tokens.scss` | PASS |
 | Consolidated Playwright suite (`P1` + `P3` + `P4`) | `npm run e2e` | `7 passed (3.7m)`; `25` computed Emerald Slate colors, `0` Axe serious/critical (incl. modal & live toast), `0` overflow (`390/768/1440`), `0` sub-44 px targets, CLS `0` (`homePerf` `120/185 ms`, `adminPerf` `132/195 ms`), `0` unexpected console/page errors | PASS |
 
+---
+
+## P5 — Fresh-Clone Verification, Clean Teardown, Final Gate & Release
+
+- **Fresh-Clone End-to-End Test (Temp Directory, Zero Cached Artifacts):**
+  - Exported committed repo via `git archive` (no `node_modules/`, `dist/`, `parking.db`, `.env`, caches, or `qr_codes/`) into OS temp directory `smartpark-p5-clone`.
+  - Executed `npm ci` (`added 74 packages in 15s`), `npm run build` (`5.32 s`, `0` errors), `Copy-Item .env.example .env`, and `python seed.py` (`616 bookings`, `521 payments`, `721 occupancy_history` rows).
+  - Started `python run_all.py`, verified `/health` (`200 ok`), `/` SPA HTML (`200`), `/docs` Swagger (`200`), `/admin/analytics` (`599` trailing bookings), `/admin/marketplace-summary` (`25` completed marketplace bookings, `Rs 2,766` gross, `gross == fee + net`), complete booking -> QR `GRANTED` entry -> exit journey, then triggered clean process-tree teardown (`EXIT_CODE=0`, `PORT_8000_AFTER_STOP=FREED`, `ORPHAN_CLONE_PROCS=0`), and deleted the temp directory cleanly.
+- **P5 Fixes Kept Strictly Minimal:** Added Windows `SIGBREAK` handler in `run_all.py` alongside `SIGTERM`/`KeyboardInterrupt` so targeted console-group stop signals trigger the identical tree-teardown `finally:` path safely, and aligned `_slow_load` on `expiry_vs_accept` in P2's `tests/test_v3_negotiation.py` for deterministic unlocked mutation failure detection.
+- **Production Demo Database Reseeded:** Cleaned all temporary artifacts (`test_parking.db*`, `debug.log`, non-`.gitkeep` QR files) and ran `python seed.py --reset` (`617 bookings`, `522 payments`, `721 occupancy_history` rows).
+
+### P5 Final Verification Gate Results
+
+| Check | Command | Measured Result | Status |
+| :--- | :--- | :--- | :--- |
+| Backend full test suite | `pytest -q` | `162 passed, 2 warnings` in `154.24s` (`16` modules; temp DBs only) | PASS |
+| Frontend unit tests (`TZ=America/New_York`) | `npx vitest run` | `9` files, `38` tests passed (`1.45s`) | PASS |
+| Production web bundle (Latin fonts) | `npm run build` | Entry JS `47.07 kB` gzip (`131.95 kB` raw); Entry CSS `15.97 kB` gzip (`105.16 kB` raw); `0` errors | PASS |
+| Contrast audit (Emerald Slate) | `node ..\scripts\check_contrast.mjs` | `38/38` pairs passed | PASS |
+| Static palette token gate | `node ..\scripts\check_palette_tokens.mjs` | `0` literals outside `_tokens.scss`, `0` invalid colors inside `_tokens.scss` | PASS |
+| Color-literal grep (`web/src` excl. `_tokens.scss`) | PowerShell `Select-String` | `0` matches outside `_tokens.scss` | PASS |
+| Consolidated Playwright suite (`P1` + `P3` + `P4`) | `npm run e2e` | `7 passed (3.9m)`; `25` computed Emerald Slate colors, `0` Axe serious/critical, `0` overflow (`390/768/1440`), `0` sub-44 px targets, CLS `0`, `0` unexpected console/page errors | PASS |
+
+- **Release:** Tagged `v3-final` (alongside `master-p5`).

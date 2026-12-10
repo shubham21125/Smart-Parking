@@ -85,10 +85,12 @@ def main() -> None:
         print("    Set-Location web; npm install; npm run build")
         print()
 
-    def _handle_sigterm(signum, frame):  # type: ignore[no-untyped-def]
+    def _handle_stop_signal(signum, frame):  # type: ignore[no-untyped-def]
         raise KeyboardInterrupt
 
-    signal.signal(signal.SIGTERM, _handle_sigterm)
+    signal.signal(signal.SIGTERM, _handle_stop_signal)
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, _handle_stop_signal)
 
     procs: list[tuple[str, subprocess.Popen]] = []
 
