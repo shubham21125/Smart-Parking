@@ -18,6 +18,7 @@ import {
   quickSellListing,
   removeListingBlock,
 } from "../api/listings.js";
+import { listNegotiations } from "../api/negotiations.js";
 import { renderPageHeader } from "../ui/pageHeader.js";
 import { renderStatusChip } from "../ui/statusChip.js";
 import { renderEmptyState } from "../ui/emptyState.js";
@@ -114,6 +115,7 @@ export async function mount(container, ctx) {
     expandedBlocks: new Set(),
     blockDrafts: new Map(), // listingId -> { date, start, end, reason }
     busyListingIds: new Set(),
+    openOffersByListing: new Map(),
     errorBanner: null,
   };
 
@@ -665,6 +667,17 @@ export async function mount(container, ctx) {
           </div>
 
           <div class="sp-host-card__actions">
+            ${(state.openOffersByListing.get(l.id) || 0) > 0
+              ? html`<a
+                  href="#/offers?role=owner&listing=${l.id}"
+                  class="sp-btn"
+                  data-listing-open-offers="${l.id}"
+                >
+                  ${iconSvg("clock", { size: 15 })}
+                  <span>${state.openOffersByListing.get(l.id)} OPEN offer${state.openOffersByListing.get(l.id) === 1 ? "" : "s"}</span>
+                </a>`
+              : ""}
+
             ${!isManaged
               ? html`<a href="#/host-edit?id=${l.id}" class="sp-btn" data-host-edit="${l.id}">
                   ${iconSvg("sliders", { size: 15 })}
@@ -1044,12 +1057,23 @@ export async function mount(container, ctx) {
         },
         signal
       );
-      const [listingsResult, earningsResult, incomingResult] = await Promise.allSettled([
+      const offersPromise = listNegotiations({ role: "owner", status: "OPEN" }, signal);
+      const [listingsResult, earningsResult, incomingResult, offersResult] = await Promise.allSettled([
         getMyListings(signal),
         earningsPromise,
         incomingPromise,
+        offersPromise,
       ]);
       if (!mounted || signal.aborted) return;
+
+      const offerMap = new Map();
+      if (offersResult.status === "fulfilled" && Array.isArray(offersResult.value)) {
+        for (const neg of offersResult.value) {
+          const lid = Number(neg.listing_id);
+          offerMap.set(lid, (offerMap.get(lid) || 0) + 1);
+        }
+      }
+      state.openOffersByListing = offerMap;
 
       if (listingsResult.status === "fulfilled") {
         state.listings = Array.isArray(listingsResult.value) ? listingsResult.value : [];

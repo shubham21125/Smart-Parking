@@ -121,3 +121,51 @@
 | Playwright Emerald Slate + axe + layout (`390/768/1440`) | `npx playwright test e2e/p1_emerald_slate.spec.mjs` | `1` passed (`1.2m`); `25` computed Emerald Slate colors, `0` axe serious/critical, `0` overflow, `0` sub-44 px targets | PASS |
 
 
+---
+
+## P3 — Negotiation Frontend, Notifications, Fallback & Proofs
+
+- **API Client, Utilities & Store:** Created `web/src/api/negotiations.js` (`getNegotiationSummary`, `listNegotiations`, `startNegotiation`, `getNegotiationDetail`, `actOnNegotiation`, `markNegotiationSeen`), `web/src/utils/blobTracker.js` (`createBlobTracker`, `triggerBlobDownload`, `window.__SP_BLOB_METRICS__`), and extended `web/src/utils/poller.js` (`.pause()`, `routeScoped`, `window.__SP_POLL_METRICS__`). Updated `web/src/store.js` (`publicConfig`, `pendingOfferIntent`, `offersAnnouncement`, auth-clear badge reset) and `web/src/ui/appShell.js` (`#sp-offers-aria-live` polite status region).
+- **Negotiation Status Tokens & Icons (`Lucide`):** Mapped negotiation chips in `web/src/ui/statusChip.js` and `web/src/styles/components/_chip.scss`:
+  - `OPEN`: amber (`clock` icon, dashed amber border + `"OPEN"` text)
+  - `ACCEPTED`: green (`check` icon, solid green border + `"ACCEPTED"` text)
+  - `REJECTED`: red (`x` icon, `2px` dashed red border + `"REJECTED"` text)
+  - `UNAVAILABLE`: red (`ban` icon, solid red border + `"UNAVAILABLE"` text)
+  - `EXPIRED`: slate (`timerOff` icon, solid slate border + `"EXPIRED"` text)
+  - `WITHDRAWN`: slate (`undo` icon, solid slate border + `"WITHDRAWN"` text)
+- **Pages & Animations (`web/src/pages/`, `web/src/animations/offers.js`, `web/src/styles/pages/_offers.scss`):**
+  - `#/spot`: Enabled `"Make an offer"` flow (`#spot-offer-panel`), whole-rupee stepper + quick-step presets + API min/max hints, `200`-char note counter, binding notice, guest login-and-return via `pendingOfferIntent`, tracked QR blob URLs.
+  - `#/offers` & `#/offers?id=`: Inbox tabs (`"As driver"`, `"As owner"`, read-only `"All"` for `ADMIN`), `1 s` live countdowns, unread dot, skeleton/empty states, thread timeline with escaped text notes, action panel (`Accept`, `Counter` with stepper, `Reject`, renter `Withdraw`), out-of-turn disabled explanation, `SIMPLE` scope hiding `#offer-counter-section` (`max_owner_counters === 0`), animated SVG countdown ring (`Waiting for <name>, expires in mm:ss`), `ACCEPTED` QR ticket + revealed private address, failed thread fallback (`"Find another nearby spot"` with `"Within my budget"` ON by default + `"Include all prices"` toggle + failed listing excluded).
+  - `#/host` & `#/host-edit`: Listing cards show `"N OPEN offer(s)"` link (`[data-listing-open-offers]`); auto-accept range hint matched to backend bounds `[ceil(0.5 * effRate), effRate]`.
+  - Background `8 s` summary poller in `web/src/main.js` stops immediately on tab hide (`document.hidden`), off-route thread pollers (`routePollers === 0`), and logout (`activePollers === 0`), triggering toast + `#sp-offers-aria-live` announcement on new unseen events.
+- **Responsive Card & Test Helper Fixes:** Fixed `.sp-card__header` flex wrapping and `.sp-chip` `flex-shrink: 0` in `web/src/styles/components/_card.scss` and `_chip.scss` so badges stay unclipped at `390 px`, and added transient fading-toast cleanup before `runAxeClean` + `300 ms` settle before mobile screenshots (`web/e2e/helpers/audit.mjs`, `web/e2e/p1_emerald_slate.spec.mjs`).
+- **Deterministic P2 Mutation Window Fix:** Added read-overlap delay inside `counter_vs_accept` / `duplicate_accepts` / `two_negs_last_slot` and non-timestamp secret threshold (`137`) in `tests/test_v3_negotiation.py` (pre-master test suites untouched).
+
+### Proof 4 Forced Server Rejections (Verbatim from Playwright Run)
+
+| Validation Case | HTTP Status | Returned Detail Message |
+| :--- | :--- | :--- |
+| Out-of-range offer | `422` | `"Offer price Rs 10/h is out of range; enter a whole rupee between Rs 40/h and Rs 80/h."` |
+| Own listing | `409` | `"Owners cannot negotiate on their own listing."` |
+| Rejection cooldown | `409` | `"Rejection cooldown active for this listing and overlapping window; wait 60 minutes or try another spot."` |
+| Non-monotonic offer | `422` | `"Driver offer must increase strictly above your previous offer of Rs 45/h."` |
+| Round limit reached | `409` | `"Renter offer limit (3) reached; you can only accept, reject, or withdraw."` |
+| Max 3 OPEN threads | `409` | `"Drivers may have at most 3 OPEN negotiations at once."` |
+
+### Grayscale Verification & Screenshots (`docs/screenshots/p3/`)
+
+- `grayscale_offers_inbox.png` & `grayscale_offers_timeline.png`: Even without color, statuses remain unambiguous via distinct `Lucide` icons (`clock`, `check`, `x`, `ban`, `timerOff`, `undo`), explicit uppercase text labels, and border stroke differences (dashed bold border on `REJECTED` vs dashed amber on `OPEN` vs solid border on `ACCEPTED`).
+- Captured `1440 px` and `390 px` screenshots in `docs/screenshots/p3/`: `spot_offer_{1440,390}.png`, `offers_inbox_{1440,390}.png`, `offers_thread_open_{1440,390}.png`, `offers_thread_accepted_{1440,390}.png`, `offers_thread_fallback_{1440,390}.png`, `host_open_offers_1440.png`.
+
+### P3 Verification Gate Results
+
+| Check | Command | Measured Result | Status |
+| :--- | :--- | :--- | :--- |
+| Backend unit, concurrency & integration tests | `pytest -q` | `158 passed, 2 warnings` in `200.62s` (temp DB & temp QR dir; `parking.db` untouched) | PASS |
+| Frontend unit tests (`TZ=America/New_York`) | `npx vitest run` | `9` files, `38` tests passed (`1.84s`) | PASS |
+| Production web bundle | `npm run build` | Entry JS `47.07 kB` gzip (`131.95 kB` raw), Entry CSS `43.69 kB` gzip (`159.91 kB` raw); `0` errors | PASS |
+| Contrast audit (Emerald Slate) | `node ..\scripts\check_contrast.mjs` | `38/38` pairs passed | PASS |
+| Static palette token gate | `node ..\scripts\check_palette_tokens.mjs` | `0` literals outside `_tokens.scss`, `0` invalid colors in `_tokens.scss` | PASS |
+| Color-literal grep (`web/src` excl. `_tokens.scss`) | PowerShell `Select-String` | `0` matches outside `_tokens.scss` | PASS |
+| Playwright suites (`P1` + `P3` Proofs 1–12) | `npx playwright test e2e/p1_emerald_slate.spec.mjs e2e/p3_negotiation.spec.mjs --reporter=list` | `4 passed (3.0m)`; `25` computed Emerald Slate DOM colors, `0` Axe serious/critical, `0` overflow (`390/768/1440 px`), `0` sub-44 px targets, `0` leaked maps/ScrollTriggers/blobs/routePollers after 5 cycles, `0` unexpected console/page errors | PASS |
+

@@ -108,7 +108,8 @@ export function mountAppShell(root, { store, routes, router }) {
         </nav>
 
       </div>
-      <div class="sp-toast-region" id="sp-toast-region" aria-live="polite" aria-relevant="additions"></div>`
+      <div class="sp-toast-region" id="sp-toast-region" aria-live="polite" aria-relevant="additions"></div>
+      <div class="u-sr-only" id="sp-offers-aria-live" role="status" aria-live="polite" aria-atomic="true"></div>`
   );
 
   const shellEl = root.querySelector("#sp-shell");
@@ -123,6 +124,7 @@ export function mountAppShell(root, { store, routes, router }) {
   const sidebarUserEl = root.querySelector("#sp-sidebar-user");
   const mainEl = root.querySelector("#main-content");
   const toastRegionEl = root.querySelector("#sp-toast-region");
+  const offersLiveEl = root.querySelector("#sp-offers-aria-live");
   const ambientEl = root.querySelector(".sp-ambient-bg");
 
   initAmbientMesh(ambientEl);
@@ -215,6 +217,10 @@ export function mountAppShell(root, { store, routes, router }) {
         badgeEl.textContent = "";
       }
     });
+
+    if (offersLiveEl && offersLiveEl.textContent !== (state.offersAnnouncement || "")) {
+      offersLiveEl.textContent = state.offersAnnouncement || "";
+    }
 
     renderUserControls(state.auth);
     renderBackendStatus(state.backend);

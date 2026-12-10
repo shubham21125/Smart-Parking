@@ -13,15 +13,10 @@ import {
   parseFastApi422,
   validateBookingDetailsHint,
 } from "../utils/validators.js";
-import {
-  createBooking,
-  fetchBookingQrBlob,
-} from "../api/bookings.js";
-import {
-  getListing,
-  getListingAvailability,
-  quoteListing,
-} from "../api/listings.js";
+import { createBooking, fetchBookingQrBlob } from "../api/bookings.js";
+import { getListing, getListingAvailability, quoteListing } from "../api/listings.js";
+import { getNegotiationSummary, startNegotiation } from "../api/negotiations.js";
+import { createBlobTracker, triggerBlobDownload } from "../utils/blobTracker.js";
 import { createMapView } from "../ui/mapView.js";
 import { renderPageHeader } from "../ui/pageHeader.js";
 import { renderStatusChip } from "../ui/statusChip.js";
@@ -36,6 +31,7 @@ import {
   animateCheckmarkDraw,
   animateQrTicketPass,
 } from "../animations/bookSlot.js";
+import { animatePriceNumber } from "../animations/offers.js";
 import { gsap } from "../animations/setup.js";
 
 const DURATION_PRESETS = [
@@ -53,47 +49,18 @@ let quoteDebounceTimer = null;
 let quoteAbortCtrl = null;
 let activeTicketCleanup = null;
 let activeModalRef = null;
-const activeBlobUrls = new Set();
+const spotBlobs = createBlobTracker();
 
 function trackBlobUrl(blob) {
-  const url = URL.createObjectURL(blob);
-  activeBlobUrls.add(url);
-  return url;
+  return spotBlobs.track(blob);
 }
 
 function revokeBlobUrl(url) {
-  if (!url) return;
-  activeBlobUrls.delete(url);
-  try {
-    URL.revokeObjectURL(url);
-  } catch {
-    // ignore
-  }
+  spotBlobs.revoke(url);
 }
 
 function revokeAllBlobs() {
-  for (const url of Array.from(activeBlobUrls)) {
-    revokeBlobUrl(url);
-  }
-  activeBlobUrls.clear();
-}
-
-function triggerBlobDownload(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // ignore
-    }
-  }, 1500);
+  spotBlobs.revokeAll();
 }
 
 function clearQuoteAsync() {
@@ -341,6 +308,13 @@ export async function mount(container, ctx) {
   const savedWin = ctx.store.getState().searchWindow;
   const initWin = initialWindowFromStoreOrDefault(savedWin, listing);
 
+  const pendingIntent = ctx.store.getState().pendingOfferIntent;
+  const shouldAutoOpenOffer =
+    Boolean(pendingIntent && Number(pendingIntent.listingId) === Number(listing.id) && ctx.store.getState().auth?.token);
+  if (shouldAutoOpenOffer) {
+    ctx.store.clearPendingOfferIntent();
+  }
+
   const state = {
     form: {
       date: initWin.date,
@@ -358,6 +332,11 @@ export async function mount(container, ctx) {
     createdBooking: null,
     createdQrBlob: null,
     createdQrUrl: "",
+    offerOpen: shouldAutoOpenOffer && Boolean(listing.negotiable && listing.status === "APPROVED"),
+    offerPrice: "",
+    offerNote: "",
+    offerError: null,
+    offerSubmitting: false,
   };
 
   const computeWindowIso = () => {
@@ -889,21 +868,283 @@ export async function mount(container, ctx) {
             ${iconSvg("check", { size: 16 })}
             <span>Book now at ${formatRs(rateNow)}/h</span>
           </button>
-          <button
-            type="button"
-            class="sp-btn"
-            id="spot-offer-btn"
-            disabled
-            aria-disabled="true"
-          >
-            <span>Make an offer &mdash; Available in N4</span>
-          </button>
+          ${listing.type === "PRIVATE" && listing.status === "APPROVED" && listing.negotiable
+            ? html`<button
+                type="button"
+                class="sp-btn"
+                id="spot-offer-btn"
+                aria-expanded="${state.offerOpen ? "true" : "false"}"
+              >
+                ${iconSvg("tag", { size: 16 })}
+                <span>Make an offer</span>
+              </button>`
+            : html`<button
+                type="button"
+                class="sp-btn"
+                id="spot-offer-btn"
+                disabled
+                aria-disabled="true"
+              >
+                <span>Fixed price (not negotiable)</span>
+              </button>`}
         </div>
-      </form>`
+      </form>
+      <div id="spot-offer-panel"></div>`
     );
+
+    const canOffer = listing.type === "PRIVATE" && listing.status === "APPROVED" && listing.negotiable;
+    const minOffer = Math.max(1, Math.ceil(Number(rateNow) * 0.5));
+    const offerMount = cardBody.querySelector("#spot-offer-panel");
+
+    const renderOfferPanel = () => {
+      if (!offerMount || !canOffer || !state.offerOpen) {
+        if (offerMount) setSafeHtml(offerMount, "");
+        return;
+      }
+      if (state.offerPrice === "") {
+        state.offerPrice = String(Math.max(minOffer, Math.round((minOffer + rateNow) / 2)));
+      }
+      const previewPrice = Math.max(minOffer, Math.min(rateNow, Number(state.offerPrice) || minOffer));
+      setSafeHtml(
+        offerMount,
+        html`<section class="sp-spot-offer-box u-stack" style="gap: 12px;" aria-label="Make a price offer">
+          <div class="u-cluster" style="justify-content: space-between;">
+            <h3 class="sp-card__title" style="margin: 0; font-size: 1rem;">
+              ${iconSvg("tag", { size: 16 })}
+              <span>Make an Offer</span>
+            </h3>
+            <span class="u-mono u-muted" style="font-size: 0.82rem;">${state.form.vehicleType} &middot; ${state.form.date} ${state.form.time}</span>
+          </div>
+
+          ${state.offerError
+            ? html`<div class="sp-alert sp-alert--error" id="spot-offer-alert" role="alert" tabindex="-1">
+                ${renderAlertHead("error", "Could not submit offer")}
+                <div class="sp-alert__detail">${state.offerError}</div>
+              </div>`
+            : ""}
+
+          <div class="sp-price-stepper">
+            <div class="u-cluster" style="justify-content: space-between;">
+              <strong>Proposed Hourly Rate</strong>
+              <span class="sp-price-stepper__readout" id="spot-offer-rate-readout">${formatRs(previewPrice)}/h</span>
+            </div>
+            <p class="sp-price-stepper__hint" id="spot-offer-bounds-hint">
+              Allowed range: ${formatRs(minOffer)}/h (50%) &ndash; ${formatRs(rateNow)}/h (list rate). Whole rupees only.
+            </p>
+            <div class="sp-price-stepper__row">
+              <button type="button" class="sp-price-stepper__btn" data-spot-offer-step="-5" aria-label="Decrease offer by Rs 5">-5</button>
+              <button type="button" class="sp-price-stepper__btn" data-spot-offer-step="-1" aria-label="Decrease offer by Rs 1">-1</button>
+              <label class="u-sr-only" for="spot-offer-price">Offer hourly rate in rupees</label>
+              <input
+                id="spot-offer-price"
+                type="number"
+                step="1"
+                min="${minOffer}"
+                max="${rateNow}"
+                class="sp-input sp-price-stepper__input"
+                value="${state.offerPrice}"
+              />
+              <button type="button" class="sp-price-stepper__btn" data-spot-offer-step="1" aria-label="Increase offer by Rs 1">+1</button>
+              <button type="button" class="sp-price-stepper__btn" data-spot-offer-step="5" aria-label="Increase offer by Rs 5">+5</button>
+              <button type="button" class="sp-btn sp-btn--sm" data-spot-offer-preset="${minOffer}">Min ${formatRs(minOffer)}</button>
+              <button type="button" class="sp-btn sp-btn--sm" data-spot-offer-preset="${rateNow}">List ${formatRs(rateNow)}</button>
+            </div>
+          </div>
+
+          <div class="sp-field">
+            <label class="sp-field__label" for="spot-offer-note">Optional Note (plain text)</label>
+            <textarea
+              id="spot-offer-note"
+              class="sp-input"
+              rows="2"
+              maxlength="200"
+              placeholder="e.g. Flexible arrival window or compact car"
+            >${state.offerNote}</textarea>
+            <div class="sp-note-counter">
+              <span>Sent directly to the listing host.</span>
+              <span class="u-mono" id="spot-offer-note-count">${state.offerNote.length} / 200</span>
+            </div>
+          </div>
+
+          <p class="u-muted" style="font-size: 0.82rem; margin: 0;">
+            An accepted offer is binding and immediately creates a RESERVED booking at your agreed hourly rate.
+          </p>
+
+          <div class="u-cluster">
+            <button
+              type="button"
+              class="sp-btn sp-btn--primary"
+              id="spot-offer-submit-btn"
+              ${state.offerSubmitting ? "disabled" : ""}
+            >
+              ${iconSvg("check", { size: 16 })}
+              <span>${state.offerSubmitting ? "Sending Offer..." : "Send Offer"}</span>
+            </button>
+            <button type="button" class="sp-btn sp-btn--ghost" id="spot-offer-close-btn">
+              <span>Cancel</span>
+            </button>
+          </div>
+        </section>`
+      );
+
+      const priceInput = offerMount.querySelector("#spot-offer-price");
+      const readoutEl = offerMount.querySelector("#spot-offer-rate-readout");
+      const noteInput = offerMount.querySelector("#spot-offer-note");
+      const noteCount = offerMount.querySelector("#spot-offer-note-count");
+
+      const updateOfferStepper = (nextVal) => {
+        const oldVal = Number(state.offerPrice || previewPrice);
+        const clamped = Math.max(minOffer, Math.min(rateNow, Math.round(Number(nextVal) || minOffer)));
+        state.offerPrice = String(clamped);
+        if (priceInput) priceInput.value = state.offerPrice;
+        if (readoutEl) animatePriceNumber(readoutEl, oldVal, clamped, ctx.gsapCtx);
+      };
+
+      offerMount.querySelectorAll("[data-spot-offer-step]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const delta = Number(btn.getAttribute("data-spot-offer-step") || 0);
+          updateOfferStepper(Number(priceInput?.value || state.offerPrice || previewPrice) + delta);
+        });
+      });
+
+      offerMount.querySelectorAll("[data-spot-offer-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          updateOfferStepper(Number(btn.getAttribute("data-spot-offer-preset") || previewPrice));
+        });
+      });
+
+      priceInput?.addEventListener("input", () => {
+        state.offerPrice = priceInput.value;
+        const n = Number(priceInput.value);
+        if (readoutEl && Number.isFinite(n) && n > 0) {
+          readoutEl.textContent = `${formatRs(Math.round(n))}/h`;
+        }
+      });
+
+      noteInput?.addEventListener("input", () => {
+        state.offerNote = noteInput.value;
+        if (noteCount) noteCount.textContent = `${state.offerNote.length} / 200`;
+      });
+
+      offerMount.querySelector("#spot-offer-close-btn")?.addEventListener("click", () => {
+        state.offerOpen = false;
+        state.offerError = null;
+        renderBookingCard();
+      });
+
+      offerMount.querySelector("#spot-offer-submit-btn")?.addEventListener("click", async () => {
+        if (state.offerSubmitting) return;
+        captureFormInputs();
+
+        const rawPrice = Number(priceInput?.value ?? state.offerPrice);
+        if (!Number.isInteger(rawPrice) || rawPrice < minOffer || rawPrice > rateNow) {
+          state.offerError = `Enter a whole rupee price between Rs ${minOffer}/h and Rs ${rateNow}/h.`;
+          renderOfferPanel();
+          offerMount.querySelector("#spot-offer-alert")?.focus();
+          return;
+        }
+
+        const { errors } = validateBookingDetailsHint({
+          date: state.form.date,
+          time: state.form.time,
+          durationMin: state.form.durationMin,
+          vehicleNumber: state.form.vehicleNumber,
+          vehicleType: state.form.vehicleType,
+        });
+        if (Object.keys(errors).length > 0) {
+          state.fieldErrors = errors;
+          state.offerError = errors.vehicleNumber || errors.date || errors.time || errors.duration || "Check your window and vehicle plate.";
+          renderBookingCard();
+          offerMount.querySelector("#spot-offer-alert")?.focus();
+          return;
+        }
+
+        let win;
+        try {
+          win = computeWindowIso();
+        } catch (err) {
+          state.offerError = err?.message || "Invalid booking window.";
+          renderOfferPanel();
+          return;
+        }
+
+        state.offerSubmitting = true;
+        state.offerError = null;
+        renderOfferPanel();
+
+        try {
+          const created = await startNegotiation(
+            {
+              listing_id: listing.id,
+              start: win.startIso,
+              end: win.endIso,
+              vehicle_type: state.form.vehicleType,
+              vehicle_number: normalizeVehicleNumber(state.form.vehicleNumber),
+              offer_price_per_hour: rawPrice,
+              note: state.offerNote.trim() || null,
+            },
+            ctx.signal
+          );
+          if (!mounted || !spotMounted) return;
+          ctx.store.pushToast({
+            title: created.status === "ACCEPTED" ? "Offer auto-accepted!" : "Offer sent!",
+            message:
+              created.status === "ACCEPTED"
+                ? `Confirmed booking at Rs ${created.current_price}/h.`
+                : `Sent Rs ${created.current_price}/h offer to the host.`,
+            tone: "success",
+          });
+          getNegotiationSummary(ctx.signal)
+            .then((s) => {
+              if (s) {
+                ctx.store.setOffersBadge({
+                  unseenEvents: s.unseen_events,
+                  awaitingAction: s.awaiting_my_action,
+                });
+              }
+            })
+            .catch(() => {});
+          ctx.router.navigate("/offers", { id: created.id });
+        } catch (err) {
+          if (!mounted || !spotMounted || err?.name === "AbortError") return;
+          state.offerError = err?.detail || err?.message || "Could not submit offer.";
+          state.offerSubmitting = false;
+          renderOfferPanel();
+          offerMount.querySelector("#spot-offer-alert")?.focus();
+        }
+      });
+    };
+
+    cardBody.querySelector("#spot-offer-btn")?.addEventListener("click", () => {
+      if (!canOffer) return;
+      captureFormInputs();
+      if (!ctx.store.getState().auth?.token) {
+        try {
+          const { startIso, endIso, durMin } = computeWindowIso();
+          ctx.store.setSearchWindow({
+            mode: "window",
+            date: state.form.date,
+            time: state.form.time,
+            durationMin: durMin,
+            startIso,
+            endIso,
+            vehicleType: state.form.vehicleType,
+          });
+        } catch {
+          // ignore invalid partial window on guest redirect
+        }
+        ctx.store.setPendingOfferIntent({ listingId: listing.id });
+        ctx.router.navigate("/login", { next: `/spot?id=${listing.id}` });
+        return;
+      }
+      state.offerOpen = !state.offerOpen;
+      state.offerError = null;
+      renderBookingCard();
+    });
 
     renderQuotePanel();
     bindBookingFormEvents();
+    renderOfferPanel();
   };
 
   const captureFormInputs = () => {
@@ -1209,7 +1450,7 @@ export async function mount(container, ctx) {
               </div>
               <div class="u-cluster" style="justify-content: space-between;">
                 <span class="u-muted">Price Flexibility</span>
-                <span>${listing.negotiable ? "Negotiable — offers arrive in Layer N4" : "Fixed price listing"}</span>
+                <span>${listing.negotiable ? "Negotiable — submit an offer on this page" : "Fixed price listing"}</span>
               </div>
               <div class="sp-alert sp-alert--info" role="status">
                 ${renderAlertHead("info", html`<span id="spot-avail-summary">${listing.availability_summary}</span>`)}

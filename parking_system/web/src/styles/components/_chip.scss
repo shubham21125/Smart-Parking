@@ -10,6 +10,8 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
 
   &__icon {
     display: inline-flex;
@@ -21,7 +23,8 @@
   &--completed,
   &--paid,
   &--approved,
-  &--granted {
+  &--granted,
+  &--accepted {
     color: var(--vacant-text);
     background: var(--vacant-soft);
     border: 1.5px solid var(--vacant-border);
@@ -34,7 +37,8 @@
   &--occupied,
   &--denied,
   &--rejected,
-  &--failed {
+  &--failed,
+  &--unavailable {
     color: var(--occupied-text);
     background: var(--occupied-soft);
     border: 1.5px solid var(--occupied-border);
@@ -52,7 +56,8 @@
   }
 
   &--reserved,
-  &--pending {
+  &--pending,
+  &--open {
     color: var(--reserved-text);
     background: var(--reserved-soft);
     border: 1.5px dashed var(--reserved-border);
@@ -80,7 +85,7 @@
   &--cancelled,
   &--expired,
   &--paused,
-  &--unavailable {
+  &--withdrawn {
     color: var(--offline-text);
     background: var(--offline-soft);
     border: 1.5px solid var(--offline-border);

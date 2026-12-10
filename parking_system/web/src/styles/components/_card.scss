@@ -24,16 +24,23 @@
 
   &__header {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--sp-3);
     margin-bottom: var(--sp-3);
+
+    > :first-child {
+      min-width: 0;
+      flex: 1 1 180px;
+    }
   }
 
   &__title-wrap {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
+    min-width: 0;
   }
 
   &__icon {

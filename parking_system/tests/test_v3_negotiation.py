@@ -1076,6 +1076,7 @@ def test_concurrency_and_mutation_checks(neg_ctx: dict, monkeypatch: pytest.Monk
 
     for label, fn in scenarios:
         orig_free = neg_svc.list_free_slots_for_listing
+        orig_load = neg_svc._load_negotiation_full
 
         def _with_overlap_window(m_ctx):
             if label == "start_spam_beyond_3_open":
@@ -1083,6 +1084,12 @@ def test_concurrency_and_mutation_checks(neg_ctx: dict, monkeypatch: pytest.Monk
                     time.sleep(0.04)
                     return orig_free(*args, **kwargs)
                 m_ctx.setattr(neg_svc, "list_free_slots_for_listing", _slow_free)
+            elif label in ("counter_vs_accept", "duplicate_accepts", "two_negs_last_slot"):
+                def _slow_load(*args, **kwargs):
+                    res = orig_load(*args, **kwargs)
+                    time.sleep(0.04)
+                    return res
+                m_ctx.setattr(neg_svc, "_load_negotiation_full", _slow_load)
 
         sub_with = _fresh_subctx()
         try:
@@ -1135,12 +1142,12 @@ def test_concurrency_and_mutation_checks(neg_ctx: dict, monkeypatch: pytest.Monk
 
 def test_idor_privacy_and_admin_readonly(neg_ctx: dict):
     client = TestClient(neg_ctx["app"])
-    lid = _make_approved_listing(neg_ctx, price_per_hour=60, auto_accept=52)
+    lid = _make_approved_listing(neg_ctx, price_per_hour=200, auto_accept=137)
     s_i, e_i = _win(neg_ctx["now"], hours_ahead=5)
 
     r_start = client.post("/negotiations", json={
         "listing_id": lid, "start": s_i, "end": e_i,
-        "vehicle_type": "CAR", "vehicle_number": "KA01ID1234", "offer_price_per_hour": 42,
+        "vehicle_type": "CAR", "vehicle_number": "KA01ID1234", "offer_price_per_hour": 120,
     }, headers=neg_ctx["driver_h"])
     assert r_start.status_code == 201
     nid = r_start.json()["id"]
@@ -1159,7 +1166,7 @@ def test_idor_privacy_and_admin_readonly(neg_ctx: dict):
         ("owner_summary", client.get("/negotiations/summary", headers=neg_ctx["owner_h"])),
     ):
         txt = resp.text
-        for pii in ("@test.local", "52", "auto_accept"):
+        for pii in ("@test.local", "137", "auto_accept"):
             assert pii not in txt, f"{pii} leaked in {role_label}"
         if role_label.startswith("driver"):
             assert "Hidden Villa" not in txt, f"address_private leaked in {role_label}"

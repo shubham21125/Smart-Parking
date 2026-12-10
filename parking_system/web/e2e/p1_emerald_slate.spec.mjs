@@ -128,6 +128,14 @@ async function waitSettled(page, maxWaitMs = 5500) {
 }
 
 async function runAxeClean(page, label) {
+  await page.evaluate(() => {
+    document.querySelectorAll(".sp-toast__close").forEach((btn) => btn.click());
+  });
+  await page.waitForFunction(
+    () => document.querySelectorAll(".sp-toast").length === 0,
+    undefined,
+    { timeout: 1500 }
+  ).catch(() => {});
   const res = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();

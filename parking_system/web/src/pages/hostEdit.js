@@ -416,8 +416,18 @@ export async function mount(container, ctx) {
     }
     if (f.negotiable && f.auto_accept_price_per_hour.trim() !== "") {
       const aa = Number(f.auto_accept_price_per_hour);
-      if (!Number.isInteger(aa) || aa < 1 || (Number.isInteger(price) && aa > price)) {
-        errs.auto_accept_price_per_hour = "Auto-accept rate must be between Rs 1 and the hourly car rate.";
+      const bikeFallback = Number.isInteger(price) ? Math.ceil(price * 0.5) : 1;
+      const bikeEff = f.bike_price_per_hour.trim() !== "" ? Number(f.bike_price_per_hour) : bikeFallback;
+      const refRate =
+        f.vehicle_types === "BIKE"
+          ? bikeEff
+          : f.vehicle_types === "BOTH"
+            ? Math.min(price, bikeEff)
+            : price;
+      const maxRate = f.vehicle_types === "BIKE" ? bikeEff : price;
+      const minRate = Number.isFinite(refRate) ? Math.max(1, Math.ceil(refRate * 0.5)) : 1;
+      if (!Number.isInteger(aa) || aa < minRate || (Number.isInteger(maxRate) && aa > maxRate)) {
+        errs.auto_accept_price_per_hour = `Auto-accept rate must be an integer between Rs ${minRate} and Rs ${maxRate}.`;
       }
     }
     const minM = Number(f.min_booking_minutes);

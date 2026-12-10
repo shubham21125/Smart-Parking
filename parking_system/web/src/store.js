@@ -75,6 +75,9 @@ export function createStore() {
     },
     toasts: [],
     searchWindow: null,
+    publicConfig: null,
+    pendingOfferIntent: null,
+    offersAnnouncement: "",
     ui: {
       sidebarCollapsed: readInitialSidebarCollapsed(),
       mobileNavOpen: false,
@@ -128,6 +131,12 @@ export function createStore() {
         auth: { token: null, user: null },
         location: null,
         searchWindow: null,
+        pendingOfferIntent: null,
+        offersAnnouncement: "",
+        offersBadge: {
+          unseenEvents: 0,
+          awaitingAction: 0,
+        },
       };
       if (typeof window !== "undefined") {
         safeStorageSet(window.sessionStorage, AUTH_TOKEN_KEY, null);
@@ -269,6 +278,42 @@ export function createStore() {
           unseenEvents: nextUnseen,
           awaitingAction: nextAwait,
         },
+      };
+      notify();
+    },
+
+    setPublicConfig(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      state = {
+        ...state,
+        publicConfig: cfg,
+      };
+      notify();
+    },
+
+    setPendingOfferIntent(intent) {
+      state = {
+        ...state,
+        pendingOfferIntent: intent && typeof intent === "object" ? { ...intent } : null,
+      };
+      notify();
+    },
+
+    clearPendingOfferIntent() {
+      if (state.pendingOfferIntent === null) return;
+      state = {
+        ...state,
+        pendingOfferIntent: null,
+      };
+      notify();
+    },
+
+    setOffersAnnouncement(text) {
+      const next = String(text || "").trim();
+      if (state.offersAnnouncement === next) return;
+      state = {
+        ...state,
+        offersAnnouncement: next,
       };
       notify();
     },
