@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Strict Emerald Slate static palette gate:
- * 1) Zero color literals anywhere in web/src/ outside _tokens.scss, and favicon.svg uses only Emerald Slate colors.
- * 2) _tokens.scss itself contains ZERO colors (even inside comments) outside the defined Emerald Slate tokens,
+ * Strict Graphite Coral static palette gate:
+ * 1) Zero color literals anywhere in web/src/ outside _tokens.scss, and favicon.svg uses only Graphite Coral colors.
+ * 2) _tokens.scss itself contains ZERO colors (even inside comments) outside the defined Graphite Coral tokens,
  *    and any color-mix() mixes strictly with transparent.
  */
 import fs from "node:fs";
@@ -16,24 +16,28 @@ const TOKENS_FILE = path.join(WEB_SRC, "styles", "abstracts", "_tokens.scss");
 
 const ALLOWED_HEX = new Set([
   // Surfaces & light text
-  "#F8FAFC",
+  "#F4F7FC",
   "#FFFFFF",
-  "#E2E8F0",
-  "#F1F5F9",
-  "#0F172A",
-  "#64748B",
-  "#475569",
+  "#DFE8F2",
+  "#EFF5FB",
+  "#102033",
+  "#60738A",
+  "#45596F",
   // Dark surfaces
-  "#101A15",
-  "#153D29",
-  "#080D0B",
-  "#A7B8AE",
+  "#111821",
+  "#3A2418",
+  "#111318",
+  "#B8C0CC",
   // Brand
-  "#16A34A",
-  "#15803D",
-  "#166534",
-  "#22C55E",
+  "#C2410C",
+  "#9A3412",
+  "#FDBA74",
+  "#FFF7ED",
   // Status triads
+  "#16A34A",
+  "#166534",
+  "#475569",
+  "#E2E8F0",
   "#DCFCE7",
   "#DC2626",
   "#B91C1C",
@@ -45,26 +49,33 @@ const ALLOWED_HEX = new Set([
   "#0F766E",
   "#CCFBF1",
   // Charts extras
-  "#86EFAC",
+  "#FB923C",
+  "#FED7AA",
+  "#0F172A",
+  "#64748B",
   "#334155",
 ]);
 
 const ALLOWED_RGB_KEYS = new Set([
-  "248,250,252", // #F8FAFC
+  "244,247,252", // #F4F7FC
   "255,255,255", // #FFFFFF
-  "226,232,240", // #E2E8F0
-  "241,245,249", // #F1F5F9
-  "15,23,42",    // #0F172A
-  "100,116,139", // #64748B
-  "71,85,105",   // #475569
-  "16,26,21",    // #101A15
-  "21,61,41",    // #153D29
-  "8,13,11",     // #080D0B
-  "167,184,174", // #A7B8AE
+  "223,232,242", // #DFE8F2
+  "239,245,251", // #EFF5FB
+  "16,32,51",    // #102033
+  "96,115,138",  // #60738A
+  "69,89,111",   // #45596F
+  "17,24,33",    // #111821
+  "58,36,24",    // #3A2418
+  "17,19,24",    // #111318
+  "184,192,204", // #B8C0CC
+  "194,65,12",   // #C2410C
+  "154,52,18",   // #9A3412
+  "253,186,116", // #FDBA74
+  "255,247,237", // #FFF7ED
   "22,163,74",   // #16A34A
-  "21,128,61",   // #15803D
   "22,101,52",   // #166534
-  "34,197,94",   // #22C55E
+  "71,85,105",   // #475569
+  "226,232,240", // #E2E8F0
   "220,252,231", // #DCFCE7
   "220,38,38",   // #DC2626
   "185,28,28",   // #B91C1C
@@ -75,7 +86,10 @@ const ALLOWED_RGB_KEYS = new Set([
   "13,148,136",  // #0D9488
   "15,118,110",  // #0F766E
   "204,251,241", // #CCFBF1
-  "134,239,172", // #86EFAC
+  "251,146,60",  // #FB923C
+  "254,215,170", // #FED7AA
+  "15,23,42",    // #0F172A
+  "100,116,139", // #64748B
   "51,65,85",    // #334155
 ]);
 
@@ -172,7 +186,7 @@ if (fs.existsSync(FAVICON)) {
   }
 }
 
-console.log(`Static Palette Check (Emerald Slate):`);
+console.log(`Static Palette Check (Graphite Coral):`);
 console.log(`- Color literals outside _tokens.scss: ${outsideViolations.length}`);
 console.log(`- Disallowed colors in _tokens.scss: ${tokenViolations.length}`);
 

@@ -29,3 +29,18 @@ os.environ["ADMIN_USERNAME"] = "admin"
 os.environ["ADMIN_PASSWORD"] = "AdminPass123"
 os.environ["DETECTION_THRESHOLD"] = "500"
 os.environ["VISION_INTERVAL"] = "1"
+
+import tempfile
+import pytest
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_qr_dir_for_tests():
+    """Keep all pytest-generated QR PNGs out of production data/qr_codes/."""
+    from backend.services import qr_service
+
+    orig_dir = qr_service.QR_DIR
+    with tempfile.TemporaryDirectory(prefix="sp_test_qr_") as tmp_dir:
+        qr_service.QR_DIR = Path(tmp_dir)
+        yield
+    qr_service.QR_DIR = orig_dir

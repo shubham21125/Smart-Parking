@@ -121,12 +121,24 @@ def cleanup_test_db():
 def _extract_pdf_text(pdf_bytes: bytes) -> str:
     assert pdf_bytes.startswith(b"%PDF")
     parts: list[str] = [pdf_bytes.decode("latin-1", errors="ignore")]
-    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf_bytes, flags=re.DOTALL):
-        raw = match.group(1)
-        try:
-            parts.append(zlib.decompress(raw).decode("latin-1", errors="ignore"))
-        except zlib.error:
-            pass
+    extracted_count = 0
+    for match in re.finditer(rb"/Length\s+(\d+)\b[^>]*>>\s*stream\r?\n", pdf_bytes, flags=re.DOTALL):
+        start = match.end()
+        end = start + int(match.group(1))
+        if end <= len(pdf_bytes):
+            extracted_count += 1
+            raw = pdf_bytes[start:end]
+            try:
+                parts.append(zlib.decompress(raw).decode("latin-1", errors="ignore"))
+            except zlib.error:
+                parts.append(raw.decode("latin-1", errors="ignore"))
+    if extracted_count == 0:
+        for match in re.finditer(rb"stream\r?\n(.*?)\nendstream", pdf_bytes, flags=re.DOTALL):
+            raw = match.group(1)
+            try:
+                parts.append(zlib.decompress(raw).decode("latin-1", errors="ignore"))
+            except zlib.error:
+                pass
     combined = "\n".join(parts)
     return combined.replace(r"\(", "(").replace(r"\)", ")")
 

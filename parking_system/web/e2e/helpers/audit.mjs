@@ -4,21 +4,25 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 
 export const ALLOWED_RGB_KEYS = new Set([
-  "248,250,252", // #F8FAFC page
+  "244,247,252", // #F4F7FC page
   "255,255,255", // #FFFFFF card / on-dark text
-  "226,232,240", // #E2E8F0 border / offline soft
-  "241,245,249", // #F1F5F9 subtle fill
-  "15,23,42",    // #0F172A main text / chart-2
-  "100,116,139", // #64748B secondary / offline solid / chart-4
-  "71,85,105",   // #475569 secondary-strong / offline text
-  "16,26,21",    // #101A15 sidebar
-  "21,61,41",    // #153D29 sidebar active
-  "8,13,11",     // #080D0B hero
-  "167,184,174", // #A7B8AE on-dark muted
-  "22,163,74",   // #16A34A accent / avail solid
-  "21,128,61",   // #15803D action / chart-1
+  "223,232,242", // #DFE8F2 border
+  "239,245,251", // #EFF5FB subtle fill
+  "16,32,51",    // #102033 main text / shadow
+  "96,115,138",  // #60738A secondary
+  "69,89,111",   // #45596F secondary-strong / offline text
+  "71,85,105",   // #475569 offline text
+  "226,232,240", // #E2E8F0 offline soft
+  "17,24,33",    // #111821 sidebar
+  "58,36,24",    // #3A2418 sidebar active
+  "17,19,24",    // #111318 hero
+  "184,192,204", // #B8C0CC on-dark muted
+  "194,65,12",   // #C2410C accent / action
+  "154,52,18",   // #9A3412 action-hover
+  "253,186,116", // #FDBA74 highlight
+  "255,247,237", // #FFF7ED brand soft
+  "22,163,74",   // #16A34A available solid
   "22,101,52",   // #166534 action-hover / avail text
-  "34,197,94",   // #22C55E highlight / chart-3
   "220,252,231", // #DCFCE7 avail soft
   "220,38,38",   // #DC2626 occ solid
   "185,28,28",   // #B91C1C occ text
@@ -29,7 +33,10 @@ export const ALLOWED_RGB_KEYS = new Set([
   "13,148,136",  // #0D9488 online solid
   "15,118,110",  // #0F766E online text
   "204,251,241", // #CCFBF1 online soft
-  "134,239,172", // #86EFAC chart-5
+  "251,146,60",  // #FB923C chart-3
+  "254,215,170", // #FED7AA chart-5
+  "15,23,42",    // #0F172A chart-2
+  "100,116,139", // #64748B offline solid / chart-4
   "51,65,85",    // #334155 chart-6
 ]);
 

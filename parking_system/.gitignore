@@ -12,6 +12,7 @@ data/qr_codes/*
 !data/qr_codes/.gitkeep
 
 # Python & test caches
+.venv/
 __pycache__/
 *.py[cod]
 *$py.class
@@ -22,6 +23,7 @@ htmlcov/
 # Node, Vite, & Playwright artifacts
 node_modules/
 dist/
+.tsupgrader/
 .vite/
 test-results/
 playwright-report/

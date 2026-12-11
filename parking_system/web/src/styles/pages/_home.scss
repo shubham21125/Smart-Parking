@@ -2,13 +2,45 @@
 
 .sp-hero {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
   padding: var(--sp-8);
   border-radius: var(--radius-card);
   border: 1px solid var(--on-dark-hairline);
   background: var(--brand-hero-grad);
   color: var(--on-dark-text);
-  box-shadow: var(--shadow-lift);
+  box-shadow: var(--shadow-lift), var(--hero-cta-glow);
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: 50%;
+  }
+
+  &::before {
+    width: min(52vw, 520px);
+    aspect-ratio: 1;
+    top: -62%;
+    right: -12%;
+    background: var(--hero-glow);
+  }
+
+  &::after {
+    width: min(46vw, 440px);
+    aspect-ratio: 1;
+    right: -14%;
+    bottom: -78%;
+    border: 1px solid var(--hero-ring);
+    box-shadow: 0 0 0 28px var(--on-dark-hairline), 0 0 0 56px var(--hero-ring);
+  }
+
+  > * {
+    position: relative;
+    z-index: 1;
+  }
 
   @include m.mobile {
     padding: var(--sp-6) var(--sp-4);
@@ -40,15 +72,15 @@
   &__headline {
     margin-top: var(--sp-4);
     font-size: clamp(2.15rem, 4.4vw, 3.35rem);
-    font-weight: 300;
+    font-weight: 650;
     line-height: 1.06;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.045em;
     color: var(--on-dark-text);
   }
 
   &__char {
     display: inline-block;
-    font-weight: 300;
+    font-weight: 650;
     color: var(--on-dark-text);
   }
 
@@ -70,11 +102,14 @@
       border-color: var(--highlight);
       color: var(--ink);
       font-weight: 700;
+      box-shadow: var(--shadow-btn-primary), var(--hero-cta-glow);
 
       &:hover:not(:disabled) {
         background: var(--chart-5);
         border-color: var(--chart-5);
         color: var(--ink);
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-btn-primary-hover), var(--hero-cta-glow);
       }
 
       &:focus-visible {
@@ -129,7 +164,9 @@
 
 .sp-feature-card {
   @include m.card-surface(false);
-  border-top: 3px solid var(--accent);
+  position: relative;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -141,9 +178,18 @@
   transform-style: preserve-3d;
   transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--brand-grad);
+    opacity: 0.9;
+  }
+
   &:hover {
-    transform: translateY(-2px);
-    border-color: var(--accent);
+    transform: translateY(-4px);
+    border-color: var(--brand-border);
     box-shadow: var(--shadow-lift);
   }
 
@@ -167,9 +213,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--vacant-soft);
-    border: 1px solid var(--vacant-border);
-    color: var(--vacant-text);
+    background: var(--brand-soft);
+    border: 1px solid var(--brand-border);
+    color: var(--brand);
   }
 
   &__title {
@@ -191,16 +237,23 @@
     font-size: 0.82rem;
     font-weight: 600;
     color: var(--brand);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration: none;
   }
 }
 
 .sp-how-strip {
   @include m.card-surface(false);
-  border-top: 3px solid var(--accent);
   position: relative;
+  overflow: hidden;
   padding: var(--sp-6);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--brand-grad);
+  }
 
   &__track {
     position: relative;
@@ -223,7 +276,7 @@
 
   &__line {
     fill: none;
-    stroke: var(--accent);
+    stroke: var(--brand);
     stroke-width: 2.5;
     stroke-linecap: round;
     opacity: 0.45;
@@ -251,9 +304,9 @@
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    background: var(--vacant-soft);
-    border: 2px solid var(--vacant-border);
-    color: var(--vacant-text);
+    background: var(--brand-soft);
+    border: 2px solid var(--brand-border);
+    color: var(--brand);
     font-family: var(--font-mono);
     font-weight: 700;
     display: inline-flex;

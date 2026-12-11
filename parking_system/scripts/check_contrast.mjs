@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WCAG 2.1 contrast gate for Emerald Slate.
+ * WCAG 2.1 contrast gate for Graphite Coral.
  * Reads palette tokens directly from web/src/styles/abstracts/_tokens.scss
  * and prints/verifies every text, UI, status, and chart contrast pair.
  */
@@ -13,22 +13,22 @@ const ROOT = path.resolve(__dirname, "..");
 const TOKENS_PATH = path.join(ROOT, "web", "src", "styles", "abstracts", "_tokens.scss");
 
 const EXPECTED_SCSS_VARS = {
-  page: "#F8FAFC",
+  page: "#F4F7FC",
   card: "#FFFFFF",
-  "border-color": "#E2E8F0",
-  subtle: "#F1F5F9",
-  "text-main": "#0F172A",
-  secondary: "#64748B",
-  "secondary-strong": "#475569",
-  "sidebar-bg": "#101A15",
-  "sidebar-active": "#153D29",
-  "hero-bg": "#080D0B",
+  "border-color": "#DFE8F2",
+  subtle: "#EFF5FB",
+  "text-main": "#102033",
+  secondary: "#60738A",
+  "secondary-strong": "#45596F",
+  "sidebar-bg": "#111821",
+  "sidebar-active": "#3A2418",
+  "hero-bg": "#111318",
   "on-dark-text": "#FFFFFF",
-  "on-dark-muted": "#A7B8AE",
-  accent: "#16A34A",
-  action: "#15803D",
-  "action-hover": "#166534",
-  highlight: "#22C55E",
+  "on-dark-muted": "#B8C0CC",
+  accent: "#C2410C",
+  action: "#C2410C",
+  "action-hover": "#9A3412",
+  highlight: "#FDBA74",
   "avail-solid": "#16A34A",
   "avail-text": "#166534",
   "avail-soft": "#DCFCE7",
@@ -44,11 +44,11 @@ const EXPECTED_SCSS_VARS = {
   "offline-solid": "#64748B",
   "offline-text": "#475569",
   "offline-soft": "#E2E8F0",
-  "chart-1": "#15803D",
+  "chart-1": "#C2410C",
   "chart-2": "#0F172A",
-  "chart-3": "#22C55E",
+  "chart-3": "#FB923C",
   "chart-4": "#64748B",
-  "chart-5": "#86EFAC",
+  "chart-5": "#FED7AA",
   "chart-6": "#334155",
 };
 
@@ -109,7 +109,7 @@ const PAIRS = [
   { label: "highlight on hero background", fg: "highlight", bg: "hero-bg", min: 3.0 },
   { label: "highlight on sidebar background", fg: "highlight", bg: "sidebar-bg", min: 3.0 },
   { label: "highlight on sidebar active background", fg: "highlight", bg: "sidebar-active", min: 3.0 },
-  { label: "main dark text on hero CTA (#22C55E)", fg: "text-main", bg: "highlight", min: 4.5 },
+  { label: "main dark text on hero CTA (#FDBA74)", fg: "text-main", bg: "highlight", min: 4.5 },
   { label: "white text on sidebar", fg: "on-dark-text", bg: "sidebar-bg", min: 4.5 },
   { label: "on-dark muted on sidebar", fg: "on-dark-muted", bg: "sidebar-bg", min: 4.5 },
   { label: "white text on sidebar active", fg: "on-dark-text", bg: "sidebar-active", min: 4.5 },
@@ -131,16 +131,16 @@ const PAIRS = [
   { label: "Online solid graphic on white", fg: "online-solid", bg: "card", min: 3.0 },
   { label: "Offline solid graphic on white", fg: "offline-solid", bg: "card", min: 3.0 },
   // Chart series on white & bright-series dark outline
-  { label: "chart-1 (#15803D) on white", fg: "chart-1", bg: "card", min: 3.0 },
+  { label: "chart-1 (#C2410C) on white", fg: "chart-1", bg: "card", min: 3.0 },
   { label: "chart-2 (#0F172A) on white", fg: "chart-2", bg: "card", min: 3.0 },
   { label: "chart-4 (#64748B) on white", fg: "chart-4", bg: "card", min: 3.0 },
   { label: "chart-6 (#334155) on white", fg: "chart-6", bg: "card", min: 3.0 },
-  { label: "chart dark outline (#0F172A) vs bright #22C55E", fg: "chart-2", bg: "chart-3", min: 3.0 },
-  { label: "chart dark outline (#0F172A) vs light #86EFAC", fg: "chart-2", bg: "chart-5", min: 3.0 },
+  { label: "chart dark outline (#0F172A) vs bright #FB923C", fg: "chart-2", bg: "chart-3", min: 3.0 },
+  { label: "chart dark outline (#0F172A) vs light #FED7AA", fg: "chart-2", bg: "chart-5", min: 3.0 },
 ];
 
 let failed = 0;
-console.log("Emerald Slate Contrast Audit:");
+console.log("Graphite Coral Contrast Audit:");
 console.log("Pair | FG | BG | Ratio | Required | Status");
 console.log("--- | --- | --- | ---: | ---: | ---");
 for (const p of PAIRS) {

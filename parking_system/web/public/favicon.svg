@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none">
   <defs>
     <linearGradient id="sp-logo-grad" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#16A34A" />
-      <stop offset="100%" stop-color="#15803D" />
+      <stop offset="0%" stop-color="#FDBA74" />
+      <stop offset="100%" stop-color="#C2410C" />
     </linearGradient>
   </defs>
   <rect x="2" y="2" width="36" height="36" rx="10" fill="url(#sp-logo-grad)" />

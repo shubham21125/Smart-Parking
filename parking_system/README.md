@@ -1,6 +1,6 @@
 # ParkShare (SmartPark) — Smart Parking & Peer-to-Peer Spot Marketplace
 
-A complete local-first **Smart Parking & Peer-to-Peer Driveway Marketplace** built with a **FastAPI** backend, an OpenCV slot-occupancy pipeline, SQLite (`WAL` mode + strict UTC timestamps), and a custom modern SPA in `web/` (**HTML, Emerald Slate SCSS tokens, vanilla ES modules, GSAP, Chart.js, Leaflet, Lucide, jsQR**) — plus the archived multipage Streamlit UI under `legacy_streamlit/` (`--legacy`).
+A complete local-first **Smart Parking & Peer-to-Peer Driveway Marketplace** built with a **FastAPI** backend, an OpenCV slot-occupancy pipeline, SQLite (`WAL` mode + strict UTC timestamps), and a custom modern SPA in `web/` (**HTML, Graphite Coral SCSS tokens, vanilla ES modules, GSAP, Chart.js, Leaflet, Lucide, jsQR**) — plus the archived multipage Streamlit UI under `legacy_streamlit/` (`--legacy`).
 
 Everything runs locally on a single machine with **zero cloud API keys, zero payment fees, and zero external model weight downloads**.
 
@@ -212,7 +212,7 @@ erDiagram
 ## Tech Stack
 
 - **Backend:** Python `3.10+` (`3.13` verified on Windows), FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.0, SQLite (`WAL` + `BEGIN IMMEDIATE`), PyJWT, `hashlib.pbkdf2_hmac` (`100,000` SHA-256 iterations), FPDF2, OpenCV (`opencv-python`), NumPy, `qrcode[pil]`.
-- **Frontend (`web/`):** Node `18+` (Vite 6, Sass, vanilla ES modules), Emerald Slate token architecture, `@fontsource/inter` & `@fontsource/jetbrains-mono` (Latin subsets only), Lucide icons, GSAP 3 + `ScrollTrigger`, Chart.js 4, Leaflet 1.9, `jsQR`.
+- **Frontend (`web/`):** Node `18+` (Vite 6, Sass, vanilla ES modules), Graphite Coral token architecture, `@fontsource/inter` & `@fontsource/jetbrains-mono` (Latin subsets only), Lucide icons, GSAP 3 + `ScrollTrigger`, Chart.js 4, Leaflet 1.9, `jsQR`.
 - **Verification:** `pytest` (`162` tests), `vitest` (`38` tests in `TZ=America/New_York`), Playwright + `@axe-core/playwright` (`7` E2E specs across 390/768/1440 px), contrast & static palette gates (`0` literals outside `_tokens.scss`).
 
 ---

@@ -1,31 +1,32 @@
 // ============================================================================
-// Emerald Slate Design Tokens — Single source of truth for colors & scales.
+// Graphite Coral Design Tokens — Single source of truth for colors & scales.
 // No color literals (#hex, rgb/rgba, hsl/hsla, color-mix) may appear outside
 // this file. Colors inside this file may be mixed only with transparent.
 // ============================================================================
 
 // Surfaces & Light Text
-$page: #F8FAFC;
+$page: #F4F7FC;
 $card: #FFFFFF;
-$border-color: #E2E8F0;
-$subtle: #F1F5F9;
+$border-color: #DFE8F2;
+$subtle: #EFF5FB;
 
-$text-main: #0F172A;
-$secondary: #64748B;        // ONLY on $card (#FFFFFF) or $page (#F8FAFC)
-$secondary-strong: #475569; // Required on $subtle (#F1F5F9), $border-color (#E2E8F0), and chips
+$text-main: #102033;
+$secondary: #60738A;        // ONLY on $card (#FFFFFF) or $page (#F4F7FC)
+$secondary-strong: #45596F; // Required on $subtle (#EFF5FB), $border-color (#DFE8F2), and chips
 
 // Dark Surfaces
-$sidebar-bg: #101A15;
-$sidebar-active: #153D29;
-$hero-bg: #080D0B;
+$sidebar-bg: #111821;
+$sidebar-active: #3A2418;
+$hero-bg: #111318;
 $on-dark-text: #FFFFFF;
-$on-dark-muted: #A7B8AE;
+$on-dark-muted: #B8C0CC;
 
 // Brand
-$accent: #16A34A;       // Accent bars, icons, large text/graphics ONLY (never small text on white)
-$action: #15803D;       // Primary buttons & links on light surfaces (white text)
-$action-hover: #166534; // Hover state for primary actions
-$highlight: #22C55E;    // ONLY on dark surfaces (#080D0B, #101A15, #153D29) & bright outlined chart points
+$accent: #C2410C;       // Accent bars, icons, large text/graphics ONLY (never small text on white)
+$action: #C2410C;       // Primary buttons & links on light surfaces (white text)
+$action-hover: #9A3412; // Hover state for primary actions
+$highlight: #FDBA74;    // ONLY on dark surfaces & bright outlined chart points
+$brand-soft: #FFF7ED;
 
 // Status Triads (solid icon/border/bar | text-safe shade | soft fill)
 $avail-solid: #16A34A;
@@ -49,11 +50,11 @@ $offline-text: #475569;
 $offline-soft: #E2E8F0;
 
 // Chart Colorway (CAR = $chart-2 solid, BIKE = $chart-1 hatched; red/amber never neutral)
-$chart-1: #15803D;
+$chart-1: #C2410C;
 $chart-2: #0F172A;
-$chart-3: #22C55E;
+$chart-3: #FB923C;
 $chart-4: #64748B;
-$chart-5: #86EFAC;
+$chart-5: #FED7AA;
 $chart-6: #334155;
 
 // Typography
@@ -61,8 +62,8 @@ $font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 $font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
 
 // Radii (14 px cards, 10 px controls, 999 px chips)
-$radius-card: 14px;
-$radius-ctrl: 10px;
+$radius-card: 18px;
+$radius-ctrl: 11px;
 $radius-chip: 999px;
 
 // Spacing scale (4 / 8 / 12 / 16 / 24 / 32)
@@ -96,7 +97,7 @@ $z-layers: (
 :root {
   color-scheme: light;
 
-  // Exposed Emerald Slate palette variables
+  // Exposed Graphite Coral palette variables
   --page: #{$page};
   --card: #{$card};
   --subtle: #{$subtle};
@@ -110,7 +111,7 @@ $z-layers: (
   --surface: #{$card};
   --surface-2: #{$subtle};
   --border: #{$border-color};
-  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-subtle: rgba(16, 32, 51, 0.08);
   --text: #{$text-main};
   --muted: #{$secondary};
   --muted-strong: #{$secondary-strong};
@@ -131,8 +132,8 @@ $z-layers: (
   --ink-surface: rgba(255, 255, 255, 0.06);
   --ink-hover: #{$sidebar-active};
   --ink-active-bg: #{$sidebar-active};
-  --ink-backdrop: rgba(8, 13, 11, 0.88);
-  --ink-skeleton-hi: rgba(167, 184, 174, 0.22);
+  --ink-backdrop: rgba(17, 19, 24, 0.88);
+  --ink-skeleton-hi: rgba(184, 192, 204, 0.22);
 
   // Brand
   --accent: #{$accent};
@@ -141,19 +142,22 @@ $z-layers: (
   --brand-hover: #{$action-hover};
   --highlight: #{$highlight};
   --brand-bright: #{$highlight};
-  --brand-soft: #{$avail-soft};
+  --brand-soft: #{$brand-soft};
   --accent-light: #{$accent};
-  --brand-grad: linear-gradient(135deg, #{$action}, #{$accent});
+  --brand-grad: linear-gradient(135deg, #{$action}, #{$chart-3});
   --brand-hero-grad:
-    radial-gradient(620px 420px at 88% 10%, rgba(34, 197, 94, 0.16), transparent 68%),
-    radial-gradient(460px 320px at 8% 92%, rgba(22, 163, 74, 0.10), transparent 65%),
+    radial-gradient(620px 420px at 88% 10%, rgba(253, 186, 116, 0.24), transparent 68%),
+    radial-gradient(460px 320px at 8% 92%, rgba(194, 65, 12, 0.18), transparent 65%),
     #{$hero-bg};
+  --hero-glow: radial-gradient(circle, rgba(253, 186, 116, 0.22), transparent 70%);
+  --hero-ring: rgba(254, 215, 170, 0.16);
+  --hero-cta-glow: 0 0 28px rgba(253, 186, 116, 0.24);
   --brand-border: #{$accent};
   --text-on-brand: #{$on-dark-text};
   --disabled-bg: #{$subtle};
   --disabled-fg: #{$secondary-strong};
-  --focus-ring: rgba(22, 163, 74, 0.22);
-  --focus-ring-light: rgba(34, 197, 94, 0.28);
+  --focus-ring: rgba(194, 65, 12, 0.22);
+  --focus-ring-light: rgba(253, 186, 116, 0.28);
 
   // Statuses
   --vacant: #{$avail-solid};
@@ -201,20 +205,20 @@ $z-layers: (
 
   // UI overlays & utility surface accents
   --surface-glass: #{$card};
-  --hover-tint: rgba(15, 23, 42, 0.04);
-  --backdrop-dim: rgba(15, 23, 42, 0.52);
+  --hover-tint: rgba(16, 32, 51, 0.04);
+  --backdrop-dim: rgba(16, 32, 51, 0.52);
   --qr-paper: #{$card};
   --barrier-stripe-mask: rgba(255, 255, 255, 0.85);
   --scanline-grad: linear-gradient(
     180deg,
     transparent,
-    rgba(34, 197, 94, 0.16),
-    rgba(34, 197, 94, 0.45),
+    rgba(253, 186, 116, 0.16),
+    rgba(253, 186, 116, 0.45),
     transparent
   );
   --ambient-mesh:
-    radial-gradient(640px 420px at 14% 10%, rgba(22, 163, 74, 0.05), transparent 70%),
-    radial-gradient(680px 460px at 86% 18%, rgba(13, 148, 136, 0.04), transparent 72%);
+    radial-gradient(640px 420px at 14% 10%, rgba(194, 65, 12, 0.05), transparent 70%),
+    radial-gradient(680px 460px at 86% 18%, rgba(253, 186, 116, 0.07), transparent 72%);
 
   // Chart colorway & vehicles
   --chart-1: #{$chart-1};
@@ -223,17 +227,17 @@ $z-layers: (
   --chart-4: #{$chart-4};
   --chart-5: #{$chart-5};
   --chart-6: #{$chart-6};
-  --chart-grid: rgba(15, 23, 42, 0.08);
-  --chart-area-fill: rgba(21, 128, 61, 0.16);
+  --chart-grid: rgba(16, 32, 51, 0.08);
+  --chart-area-fill: rgba(194, 65, 12, 0.16);
   --vehicle-car: #{$chart-2};
   --vehicle-bike: #{$chart-1};
 
-  // Soft layered shadows using main text color (#0F172A) at 6-10% alpha
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 20px -6px rgba(15, 23, 42, 0.08);
-  --shadow-lift: 0 4px 10px -2px rgba(15, 23, 42, 0.08), 0 16px 32px -8px rgba(15, 23, 42, 0.10);
-  --shadow-btn-primary: 0 2px 4px rgba(15, 23, 42, 0.08), 0 8px 16px -6px rgba(15, 23, 42, 0.10);
-  --shadow-btn-primary-hover: 0 4px 8px rgba(15, 23, 42, 0.08), 0 12px 24px -6px rgba(15, 23, 42, 0.10);
-  --ink-hero-glow: 0 14px 34px -12px rgba(15, 23, 42, 0.10);
+  // Soft layered shadows using cool navy at 6-10% alpha
+  --shadow-card: 0 1px 3px rgba(16, 32, 51, 0.06), 0 8px 20px -6px rgba(16, 32, 51, 0.08);
+  --shadow-lift: 0 4px 10px -2px rgba(16, 32, 51, 0.08), 0 16px 32px -8px rgba(16, 32, 51, 0.10);
+  --shadow-btn-primary: 0 2px 4px rgba(16, 32, 51, 0.08), 0 8px 16px -6px rgba(16, 32, 51, 0.10);
+  --shadow-btn-primary-hover: 0 4px 8px rgba(16, 32, 51, 0.08), 0 12px 24px -6px rgba(16, 32, 51, 0.10);
+  --ink-hero-glow: 0 14px 34px -12px rgba(16, 32, 51, 0.10);
 
   // Fonts, radii, motion & spacing
   --font-sans: #{$font-sans};

@@ -34,6 +34,24 @@ async function waitForHealth(baseUrl, timeoutMs = 30_000) {
   throw new Error(`Backend did not become healthy at ${baseUrl}/health within ${timeoutMs}ms`);
 }
 
+function waitForExit(child, timeoutMs) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    let timer;
+    const finish = (exited) => {
+      clearTimeout(timer);
+      child.off("exit", onExit);
+      resolve(exited);
+    };
+    const onExit = () => finish(true);
+    child.once("exit", onExit);
+    timer = setTimeout(() => finish(false), timeoutMs);
+
+    if (child.exitCode !== null || child.signalCode !== null) finish(true);
+  });
+}
+
 export async function startE2eServer(extraEnv = {}) {
   const port = await findFreePort();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "smartpark-e2e-"));
@@ -73,24 +91,16 @@ export async function startE2eServer(extraEnv = {}) {
     qrDir,
     getLogs: () => logs.join(""),
     async stop() {
-      if (!child.killed) {
+      if (child.exitCode === null && child.signalCode === null) {
         child.kill("SIGTERM");
-        await new Promise((resolve) => {
-          const timer = setTimeout(() => {
-            try {
-              child.kill("SIGKILL");
-            } catch {
-              // ignore
-            }
-            resolve();
-          }, 4000);
-          child.once("exit", () => {
-            clearTimeout(timer);
-            resolve();
-          });
-        });
+        if (!(await waitForExit(child, 4000))) {
+          child.kill("SIGKILL");
+          if (!(await waitForExit(child, 4000))) {
+            throw new Error("E2E backend process did not exit after SIGKILL");
+          }
+        }
       }
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };
 }
